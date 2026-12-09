@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.875rem;
+  font-size: var(--scribers-font-md);
   color: #6b7280;
   transition: color 0.2s ease;
 }

@@ -5,7 +5,7 @@
 
 .dialog__error {
   margin: 0.75rem 0 0;
-  font-size: 0.875rem;
+  font-size: var(--scribers-font-md);
   color: var(--p-red-600, #dc2626);
 }
 

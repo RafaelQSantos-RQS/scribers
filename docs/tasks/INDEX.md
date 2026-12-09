@@ -81,6 +81,7 @@ Vale para **todas** as tasks. Nenhuma task pode ser marcada `done` sem cumprir e
 | T-63 | Título central com menu no `workspace__header` e recompilar no `preview__toolbar` | T-55 | `done` |
 | T-64 | Estilizar botão de recompilar no `preview__toolbar` com `p-button` | T-63 | `done` |
 | T-65 | Painel de diagnósticos redimensionável (`p-splitter` vertical) | T-57, T-61 | `done` |
+| T-66 | Centralizar tokens semânticos de tipografia | — | `done` |
 
 ## Ondas de execução
 

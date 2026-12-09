@@ -1,5 +1,8 @@
 :root {
   color-scheme: light;
+  --scribers-font-xs: 0.75rem;
+  --scribers-font-sm: 0.8125rem;
+  --scribers-font-md: 0.875rem;
 }
 
 body {
@@ -87,5 +90,5 @@ body {
 }
 
 .p-menu .p-menu-item-link {
-  font-size: 0.8125rem;
+  font-size: var(--scribers-font-sm);
 }

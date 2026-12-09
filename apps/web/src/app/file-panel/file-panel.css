@@ -26,7 +26,7 @@
 
 .panel__title {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--scribers-font-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--p-text-muted-color, #6b7280);
@@ -67,7 +67,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--scribers-font-md);
   text-align: left;
 }
 
@@ -106,7 +106,7 @@
 }
 
 .file-action .pi {
-  font-size: 0.75rem;
+  font-size: var(--scribers-font-xs);
 }
 
 .file-button__name {
@@ -147,7 +147,7 @@
   background: transparent;
   color: var(--p-text-muted-color, #6b7280);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--scribers-font-md);
   line-height: 1;
   cursor: pointer;
 }
@@ -164,14 +164,14 @@
 
 .panel__error {
   margin: 0 0 0.5rem;
-  font-size: 0.875rem;
+  font-size: var(--scribers-font-md);
   color: var(--p-red-600, #dc2626);
 }
 
 .panel__status,
 .panel__empty {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--scribers-font-md);
   color: var(--p-text-muted-color, #6b7280);
 }
 

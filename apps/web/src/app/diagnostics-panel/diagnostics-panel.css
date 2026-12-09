@@ -44,7 +44,7 @@
 
 .diagnostics__title {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--scribers-font-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -55,7 +55,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.75rem;
+  font-size: var(--scribers-font-xs);
   font-weight: 600;
 }
 
@@ -92,7 +92,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: var(--scribers-font-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -107,7 +107,7 @@
   border: 1px solid var(--p-surface-200, #e5e7eb);
   border-radius: 0.25rem;
   background: var(--p-surface-100, #f3f4f6);
-  font-size: 0.75rem;
+  font-size: var(--scribers-font-xs);
   font-weight: 600;
 }
 
@@ -126,7 +126,7 @@
 .diagnostic__location {
   flex-shrink: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: var(--scribers-font-xs);
   font-weight: 500;
   color: #374151;
 }

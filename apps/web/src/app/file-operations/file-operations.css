@@ -17,6 +17,6 @@
 
 .file-ops__error {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--scribers-font-sm);
   color: var(--p-red-600, #dc2626);
 }

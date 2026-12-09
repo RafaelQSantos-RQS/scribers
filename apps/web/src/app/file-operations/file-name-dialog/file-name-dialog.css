@@ -11,7 +11,7 @@
   border-radius: 0.375rem;
   background: var(--p-amber-50, #fffbeb);
   color: var(--p-amber-900, #78350f);
-  font-size: 0.8125rem;
+  font-size: var(--scribers-font-sm);
   line-height: 1.4;
 }
 
@@ -23,7 +23,7 @@
 
 .dialog__error {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--scribers-font-md);
   color: var(--p-red-600, #dc2626);
 }
 
