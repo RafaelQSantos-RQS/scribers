@@ -142,12 +142,19 @@ describe('Workspace', () => {
     return host().querySelector('app-editor .cm-content')?.textContent ?? '';
   }
 
-  it('opens a project with main.typ as the only tab without a close button', () => {
+  it('opens a project with main.typ and allows closing it', async () => {
     expect(api.listFiles).toHaveBeenCalledWith('p1');
     expect(api.readFile).toHaveBeenCalledWith('p1', 'main.typ');
     expect(tabLabels()).toEqual(['main.typ']);
-    expect(host().querySelector('app-editor-tabs .tab__close')).toBeNull();
     expect(editorText()).toContain('= Principal');
+
+    const closeBtn = host().querySelector('app-editor-tabs .tab__close') as HTMLButtonElement;
+    closeBtn.click();
+    await harness.fixture.whenStable();
+
+    expect(tabLabels()).toEqual([]);
+    expect(host().querySelector('app-editor-tabs .tabs')).not.toBeNull();
+    expect(host().textContent).toContain('Select a file to edit');
   });
 
   it('opens capitulo.typ in a second tab and reuses the existing tab on subsequent clicks', async () => {
@@ -203,12 +210,13 @@ describe('Workspace', () => {
     await harness.fixture.whenStable();
     expect(tabLabels()).toEqual(['main.typ', 'capitulo.typ']);
 
-    const closeBtn = host().querySelector('app-editor-tabs .tab__close') as HTMLButtonElement;
+    const closeBtn = host().querySelector(
+      'app-editor-tabs [aria-label="Close capitulo.typ"]',
+    ) as HTMLButtonElement;
     closeBtn.click();
     await harness.fixture.whenStable();
 
     expect(tabLabels()).toEqual(['main.typ']);
-    expect(host().querySelector('app-editor-tabs .tab__close')).toBeNull();
     expect(editorText()).toContain('= Principal');
   });
 
@@ -380,8 +388,13 @@ describe('Workspace', () => {
     expect(workspace.generation()).toBe(2);
     expect(workspace.pdfUrl()).toBe('/api/projects/p1/pdf?generation=2');
     expect(host().querySelectorAll('app-preview-panel .preview__page').length).toBe(2);
-    const pdfLink = host().querySelector('.workspace__pdf') as HTMLAnchorElement;
-    expect(pdfLink.getAttribute('href')).toBe('/api/projects/p1/pdf?generation=2');
+    const titleBtn = host().querySelector('.workspace__title-btn') as HTMLButtonElement;
+    titleBtn.click();
+    await harness.fixture.whenStable();
+    const pdfMenuItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find(
+      (el) => el.textContent?.includes('Download PDF'),
+    );
+    expect(pdfMenuItem).toBeTruthy();
   });
 
   it('saves and compiles exactly once per Ctrl/⌘+S', async () => {
@@ -401,20 +414,21 @@ describe('Workspace', () => {
     api.compile.mockReturnValue(responses.asObservable());
 
     workspace.onContentChange('= Do botão');
-    const button = host().querySelector('.workspace__compile') as HTMLButtonElement;
+    const button = host().querySelector('.workspace__compile button') as HTMLButtonElement;
     button.click();
     await harness.fixture.whenStable();
 
     expect(api.writeFile).toHaveBeenCalledWith('p1', 'main.typ', '= Do botão');
     expect(api.compile).toHaveBeenCalledTimes(2);
     expect(button.disabled).toBe(true);
-    expect(button.textContent).toContain('Compiling…');
+    expect(button.getAttribute('aria-label')).toBe('Compiling…');
+    expect(button.querySelector('.pi-spin')).not.toBeNull();
 
     responses.next({ generation: 3, ok: true, pages: 1, diagnostics: [] });
     await harness.fixture.whenStable();
 
     expect(button.disabled).toBe(false);
-    expect(button.textContent).toContain('Compile');
+    expect(button.getAttribute('aria-label')).toBe('Compile');
     expect(workspace.generation()).toBe(3);
   });
 
@@ -580,5 +594,36 @@ describe('Workspace', () => {
     expect(workspace.cursorTarget()).toEqual(
       expect.objectContaining({ line: 3, column: 5 }),
     );
+  });
+
+  it('renders p-splitter with 3 panels and nested vertical sidebar splitter', async () => {
+    const splitter = host().querySelector('p-splitter.workspace__splitter');
+    expect(splitter).not.toBeNull();
+    expect(splitter?.querySelectorAll(':scope > .p-splitterpanel').length).toBe(3);
+    expect(splitter?.querySelectorAll(':scope > .p-splitter-gutter').length).toBe(2);
+
+    const sidebarSplitter = splitter?.querySelector('p-splitter.workspace__sidebar-splitter');
+    expect(sidebarSplitter).not.toBeNull();
+    expect(sidebarSplitter?.querySelectorAll(':scope > .p-splitterpanel').length).toBe(2);
+    expect(sidebarSplitter?.querySelector('app-file-panel')).not.toBeNull();
+    expect(sidebarSplitter?.querySelector('app-contents-panel')).not.toBeNull();
+
+    expect(splitter?.querySelector('.workspace__editor')).not.toBeNull();
+    expect(splitter?.querySelector('app-preview-panel')).not.toBeNull();
+
+    const contentsHeader = sidebarSplitter?.querySelector(
+      'button.contents__header',
+    ) as HTMLButtonElement;
+    contentsHeader.click();
+    await harness.fixture.whenStable();
+    expect(
+      sidebarSplitter?.classList.contains('workspace__sidebar-splitter--collapsed'),
+    ).toBe(true);
+
+    contentsHeader.click();
+    await harness.fixture.whenStable();
+    expect(
+      sidebarSplitter?.classList.contains('workspace__sidebar-splitter--collapsed'),
+    ).toBe(false);
   });
 });

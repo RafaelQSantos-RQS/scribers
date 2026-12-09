@@ -92,4 +92,15 @@ describe('Editor', () => {
 
     expect(typstContent?.textContent).toContain('@article{a,}');
   });
+
+  it('moves cursor to end of document when clicking empty space in scroller', async () => {
+    fixture.componentRef.setInput('content', 'line 1\nline 2');
+    await fixture.whenStable();
+
+    const scroller = (fixture.nativeElement as HTMLElement).querySelector('.cm-scroller')!;
+    scroller.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+    const view = (component as unknown as { view: { state: { selection: { main: { head: number } } } } }).view;
+    expect(view.state.selection.main.head).toBe('line 1\nline 2'.length);
+  });
 });

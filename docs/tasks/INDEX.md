@@ -66,6 +66,21 @@ Vale para **todas** as tasks. Nenhuma task pode ser marcada `done` sem cumprir e
 | T-48 | Cabeçalho `File Tree` com ações alinhadas à direita | T-47 | `done` |
 | T-49 | Desativar dark mode automático do Optimus UI (`darkModeSelector: false`) | T-11 | `done` |
 | T-50 | Botões do cabeçalho `File Tree` na raiz e preservação de case no título | T-48 | `done` |
+| T-51 | Focar última linha ao clicar no espaço vazio do editor | T-13 | `done` |
+| T-52 | Remover outline pontilhado de foco no CodeMirror | T-51 | `done` |
+| T-53 | Permitir fechar a aba `main.typ` | T-15 | `done` |
+| T-54 | Estado vazio sem aba selecionada e alinhamento de altura `.tabs` / `.preview__toolbar` | T-53 | `done` |
+| T-55 | Altura exata de `.preview__toolbar` e eliminação do warning `workspace.defaultProjectName` | T-54 | `done` |
+| T-56 | Botão de menu apenas no hover e abertura por clique direito | T-46 | `done` |
+| T-57 | Painéis redimensionáveis no Workspace (`p-splitter`) | T-55 | `done` |
+| T-58 | Exibir divisor do `p-splitter` apenas no hover/arraste | T-57 | `done` |
+| T-59 | Alinhar `.panel__header` com `.tabs` e `.preview__toolbar` | T-55 | `done` |
+| T-60 | Seção `Contents` (outline de títulos `.typ`) na barra lateral | T-57, T-58, T-59 | `done` |
+| T-61 | Organização visual dos painéis (Contents, divisórias, títulos e Preview) | T-58, T-60 | `done` |
+| T-62 | Encolher painel `Contents` para o rodapé ao colapsar | T-61 | `done` |
+| T-63 | Título central com menu no `workspace__header` e recompilar no `preview__toolbar` | T-55 | `done` |
+| T-64 | Estilizar botão de recompilar no `preview__toolbar` com `p-button` | T-63 | `done` |
+| T-65 | Painel de diagnósticos redimensionável (`p-splitter` vertical) | T-57, T-61 | `done` |
 
 ## Ondas de execução
 

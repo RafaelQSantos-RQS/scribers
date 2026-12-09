@@ -181,6 +181,7 @@ export class FilePanel {
   }
 
   openMenu(event: Event, node: FileTreeNode): void {
+    event.preventDefault();
     event.stopPropagation();
     this.menuItems.set(this.buildMenuItems(node));
     this.cdr.detectChanges();

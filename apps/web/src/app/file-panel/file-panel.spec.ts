@@ -87,6 +87,12 @@ describe('FilePanel', () => {
 
     expect(renamed).toEqual([files[0]]);
     expect(deleted).toEqual([files[1]]);
+
+    // Right-click (contextmenu) also opens the popup menu
+    const capRow = triggerCap.closest('li') as HTMLElement;
+    capRow.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(document.body.querySelectorAll('.p-menu-item-link').length).toBeGreaterThan(0);
   });
 
   it('renders nested and empty folders with expand/collapse and folder actions', async () => {

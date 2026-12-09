@@ -1,0 +1,35 @@
+<section class="contents" *transloco="let t" [attr.aria-label]="t('contents.ariaLabel')">
+  <button
+    type="button"
+    class="contents__header"
+    [attr.aria-expanded]="expanded()"
+    (click)="toggleExpanded()"
+  >
+    <i
+      class="contents__chevron pi"
+      [class.pi-chevron-down]="expanded()"
+      [class.pi-chevron-right]="!expanded()"
+      aria-hidden="true"
+    ></i>
+    <h2 class="contents__title">{{ t('contents.title') }}</h2>
+  </button>
+
+  @if (expanded()) {
+    <ul class="contents__list">
+      @for (heading of headings(); track heading.line + ':' + heading.level) {
+        <li class="contents__item" [style.padding-left.rem]="(heading.level - 1) * 0.75">
+          <button
+            type="button"
+            class="contents__button"
+            [title]="heading.text"
+            (click)="selectHeading(heading)"
+          >
+            <span class="contents__text">{{ heading.text }}</span>
+          </button>
+        </li>
+      } @empty {
+        <li class="contents__empty">{{ t('contents.empty') }}</li>
+      }
+    </ul>
+  }
+</section>

@@ -63,9 +63,15 @@
       "upload": "Could not upload the file."
     }
   },
+  "contents": {
+    "title": "Contents",
+    "ariaLabel": "Document outline",
+    "empty": "No headings."
+  },
   "editor": {
     "openFiles": "Open files",
-    "closeTab": "Close {{ name }}"
+    "closeTab": "Close {{ name }}",
+    "selectFile": "Select a file to edit"
   },
   "diagnostics": {
     "title": "Diagnostics",

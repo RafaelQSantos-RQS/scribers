@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 
 import { Diagnostic } from '../models/diagnostic';
@@ -14,7 +22,9 @@ export class DiagnosticsPanel {
   private readonly transloco = inject(TranslocoService);
   readonly diagnostics = input<Diagnostic[]>([]);
   readonly diagnosticSelected = output<Diagnostic>();
+  readonly expandedChange = output<boolean>();
 
+  readonly expanded = signal(true);
   readonly isOpen = computed(() => this.diagnostics().length > 0);
   readonly errorCount = computed(
     () => this.diagnostics().filter((d) => d.severity === 'error').length,
@@ -35,6 +45,12 @@ export class DiagnosticsPanel {
       return file;
     }
     return `${file}:${line}:${column}`;
+  }
+
+  toggleExpanded(): void {
+    const next = !this.expanded();
+    this.expanded.set(next);
+    this.expandedChange.emit(next);
   }
 
   selectDiagnostic(diagnostic: Diagnostic): void {

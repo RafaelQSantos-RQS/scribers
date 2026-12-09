@@ -87,6 +87,12 @@ export class Editor {
                 drawSelection(),
                 history(),
                 EditorView.lineWrapping,
+                EditorView.theme({
+                  '&': { height: '100%' },
+                  '&.cm-focused': { outline: 'none' },
+                  '.cm-scroller': { overflow: 'auto' },
+                  '.cm-content': { minHeight: '100%' },
+                }),
                 keymap.of([
                   {
                     key: 'Mod-s',
@@ -106,6 +112,13 @@ export class Editor {
                 }),
               ],
             }),
+          });
+          this.view.scrollDOM.addEventListener('mousedown', (event) => {
+            if (event.target === this.view?.scrollDOM) {
+              event.preventDefault();
+              this.view.dispatch({ selection: { anchor: this.view.state.doc.length } });
+              this.view.focus();
+            }
           });
           this.applyPendingOrTarget(target);
           return;

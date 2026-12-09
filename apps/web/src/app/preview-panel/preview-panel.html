@@ -1,6 +1,21 @@
 <aside class="preview" *transloco="let t" [attr.aria-label]="t('preview.ariaLabel')">
   <header class="preview__toolbar">
-    <h2 class="preview__title">{{ t('preview.title') }}</h2>
+    <div class="preview__title-group">
+      <h2 class="preview__title">{{ t('preview.title') }}</h2>
+      <p-button
+        type="button"
+        class="workspace__compile"
+        [icon]="compiling() ? 'pi pi-refresh pi-spin' : 'pi pi-refresh'"
+        size="small"
+        severity="primary"
+        [style]="{ width: '1.75rem', height: '1.75rem', padding: '0' }"
+        [disabled]="compileDisabled() || compiling()"
+        [ariaLabel]="compiling() ? t('workspace.compiling') : t('workspace.compile')"
+        [pTooltip]="compiling() ? t('workspace.compiling') : t('workspace.compile')"
+        tooltipPosition="top"
+        (onClick)="compileRequested.emit()"
+      />
+    </div>
 
     <div class="preview__controls" role="group" [attr.aria-label]="t('preview.zoomControls')">
       <button

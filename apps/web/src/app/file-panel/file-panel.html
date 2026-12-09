@@ -52,7 +52,11 @@
   } @else {
     <ul class="panel__list">
       @for (node of visibleNodes(); track node.path) {
-        <li class="panel__item" [style.padding-left.rem]="node.depth * 0.85">
+        <li
+          class="panel__item"
+          [style.padding-left.rem]="node.depth * 0.85"
+          (contextmenu)="node.path !== 'main.typ' && openMenu($event, node)"
+        >
           @if (node.kind === 'folder') {
             <button
               type="button"

@@ -11,16 +11,14 @@
       >
         {{ baseName(tab) }}
       </button>
-      @if (tab !== 'main.typ') {
-        <button
-          type="button"
-          class="tab__close"
-          [attr.aria-label]="t('editor.closeTab', { name: tab })"
-          (click)="closeTab(tab)"
-        >
-          ×
-        </button>
-      }
+      <button
+        type="button"
+        class="tab__close"
+        [attr.aria-label]="t('editor.closeTab', { name: tab })"
+        (click)="closeTab(tab)"
+      >
+        ×
+      </button>
     </div>
   }
 </div>

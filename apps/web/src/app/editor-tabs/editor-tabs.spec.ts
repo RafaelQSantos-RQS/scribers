@@ -24,15 +24,15 @@ describe('EditorTabs', () => {
     await fixture.whenStable();
   });
 
-  it('shows main.typ without a close button', () => {
+  it('shows main.typ with a close button', () => {
     const host = fixture.nativeElement as HTMLElement;
     const labels = host.querySelectorAll('.tab__label');
     expect(labels).toHaveLength(1);
     expect(labels[0].textContent?.trim()).toBe('main.typ');
-    expect(host.querySelector('.tab__close')).toBeNull();
+    expect(host.querySelectorAll('.tab__close')).toHaveLength(1);
   });
 
-  it('shows close buttons only on non-main tabs and emits events without cross-firing', async () => {
+  it('shows close buttons on all tabs and emits events without cross-firing', async () => {
     fixture.componentRef.setInput('tabs', ['main.typ', 'capitulo.typ']);
     fixture.componentRef.setInput('activeTab', 'capitulo.typ');
     await fixture.whenStable();
@@ -44,9 +44,9 @@ describe('EditorTabs', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const closeButtons = host.querySelectorAll('.tab__close');
-    expect(closeButtons).toHaveLength(1);
+    expect(closeButtons).toHaveLength(2);
 
-    (closeButtons[0] as HTMLButtonElement).click();
+    (closeButtons[1] as HTMLButtonElement).click();
     expect(closed).toEqual(['capitulo.typ']);
     expect(selected).toEqual([]);
 

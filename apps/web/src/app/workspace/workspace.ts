@@ -10,9 +10,13 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { MenuItem } from '@openng/optimus-ui/api';
+import { Menu, MenuModule } from '@openng/optimus-ui/menu';
+import { SplitterModule } from '@openng/optimus-ui/splitter';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../api';
+import { ContentsPanel } from '../contents-panel/contents-panel';
 import { DiagnosticsPanel } from '../diagnostics-panel/diagnostics-panel';
 import { Editor, EditorCursorTarget } from '../editor/editor';
 import { EditorTabs } from '../editor-tabs/editor-tabs';
@@ -29,14 +33,17 @@ const MAIN_FILE = 'main.typ';
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ContentsPanel,
     DiagnosticsPanel,
     Editor,
     EditorTabs,
     FileOperations,
     FilePanel,
+    MenuModule,
     PreviewPanel,
     RouterLink,
     SaveIndicator,
+    SplitterModule,
     TranslocoDirective,
   ],
   selector: 'app-workspace',
@@ -50,9 +57,19 @@ export class Workspace {
   private readonly destroyRef = inject(DestroyRef);
   private readonly transloco = inject(TranslocoService);
   private readonly fileOps = viewChild(FileOperations);
+  private readonly projectMenu = viewChild.required<Menu>('projectMenu');
+
+  readonly projectMenuItems = computed<MenuItem[]>(() => [
+    {
+      label: this.transloco.translate('workspace.downloadPdf'),
+      icon: 'pi pi-file-pdf',
+      disabled: !this.pdfUrl(),
+      command: () => this.downloadPdf(),
+    },
+  ]);
 
   readonly projectId = signal('');
-  readonly projectName = signal(this.transloco.translate('workspace.defaultProjectName'));
+  readonly projectName = signal('');
   readonly files = signal<ProjectFile[]>([]);
   readonly selectedFolder = signal<string>('');
   readonly filesLoading = signal(false);
@@ -67,6 +84,8 @@ export class Workspace {
   readonly pages = signal(0);
   readonly compileFailed = signal(false);
   readonly compiling = signal(false);
+  readonly contentsExpanded = signal(true);
+  readonly diagnosticsExpanded = signal(true);
   readonly pdfUrl = computed(() => {
     const id = this.projectId();
     const generation = this.generation();
@@ -110,7 +129,6 @@ export class Workspace {
   }
 
   async closeTab(name: string): Promise<void> {
-    if (name === MAIN_FILE) return;
     const tabs = this.openTabs();
     const index = tabs.indexOf(name);
     if (index === -1) return;
@@ -121,15 +139,24 @@ export class Workspace {
     }
 
     const remaining = tabs.filter((t) => t !== name);
-    const fallback = remaining[Math.max(0, index - 1)] ?? MAIN_FILE;
+    if (remaining.length === 0) {
+      await this.saveState.flush();
+      this.openTabs.set([]);
+      this.activeTab.set('');
+      this.content.set('');
+      this.editorError.set(null);
+      return;
+    }
+    const fallback = remaining[Math.max(0, index - 1)];
     await this.switchToTab(fallback, (current) => current.filter((t) => t !== name));
   }
 
   onContentChange(value: string): void {
     this.content.set(value);
     const id = this.projectId();
-    if (id) {
-      this.saveState.schedule(id, this.activeTab(), value);
+    const tab = this.activeTab();
+    if (id && tab) {
+      this.saveState.schedule(id, tab, value);
     }
   }
 
@@ -207,6 +234,25 @@ export class Workspace {
     this.refreshFiles();
   }
 
+  openProjectMenu(event: Event): void {
+    this.projectMenu().toggle(event);
+  }
+
+  downloadPdf(): void {
+    const url = this.pdfUrl();
+    if (!url) return;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = '';
+    link.click();
+  }
+
+  onHeadingSelected(target: { line: number; column: number }): void {
+    const file = this.activeTab();
+    if (!file) return;
+    this.cursorTarget.set({ line: target.line, column: target.column, seq: ++this.cursorSeq });
+  }
+
   async onDiagnosticSelected(diagnostic: Diagnostic): Promise<void> {
     const target = this.files().find((f) => f.name === diagnostic.file);
     if (!target || (target.kind !== 'typ' && target.kind !== 'file')) {
@@ -277,7 +323,7 @@ export class Workspace {
 
     this.switchSeq++;
     this.projectId.set(id);
-    this.projectName.set('Projeto');
+    this.projectName.set('');
     this.openTabs.set([MAIN_FILE]);
     this.activeTab.set(MAIN_FILE);
     this.content.set('');

@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
 
 import { ApiService } from '../api';
 
@@ -15,7 +17,7 @@ const ZOOM_STEP = 25;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective],
+  imports: [ButtonModule, TooltipModule, TranslocoDirective],
   selector: 'app-preview-panel',
   styleUrl: './preview-panel.css',
   templateUrl: './preview-panel.html',
@@ -27,6 +29,9 @@ export class PreviewPanel {
   readonly generation = input<number | null>(null);
   readonly pages = input<number>(0);
   readonly stale = input<boolean>(false);
+  readonly compiling = input<boolean>(false);
+  readonly compileDisabled = input<boolean>(false);
+  readonly compileRequested = output<void>();
 
   readonly zoom = signal<number>(DEFAULT_ZOOM);
   readonly canZoomOut = computed(() => this.zoom() > MIN_ZOOM);

@@ -2,87 +2,147 @@
   <header class="workspace__header">
     <div class="workspace__nav">
       <a class="workspace__back" routerLink="/">{{ t('workspace.backToProjects') }}</a>
-      <h1 class="workspace__title">{{ projectName() }}</h1>
     </div>
-    <div class="workspace__actions">
+    <div class="workspace__center">
       <button
         type="button"
-        class="workspace__compile"
-        [disabled]="compiling()"
-        (click)="onSaveRequested()"
+        class="workspace__title-btn"
+        (click)="openProjectMenu($event)"
       >
-        {{ compiling() ? t('workspace.compiling') : t('workspace.compile') }}
+        <span class="workspace__title">{{ projectName() || t('workspace.defaultProjectName') }}</span>
+        <i class="pi pi-chevron-down workspace__title-chevron" aria-hidden="true"></i>
       </button>
-      @if (pdfUrl(); as url) {
-        <a class="workspace__pdf" [href]="url" download>{{ t('workspace.downloadPdf') }}</a>
-      }
+      <p-menu #projectMenu [model]="projectMenuItems()" [popup]="true" appendTo="body" />
+    </div>
+    <div class="workspace__actions">
       <app-save-indicator />
     </div>
   </header>
 
   <div class="workspace__body">
-    <app-file-panel
-      [files]="files()"
-      [activeFile]="activeTab()"
-      [selectedFolder]="selectedFolder()"
-      [loading]="filesLoading()"
-      [error]="filesError()"
-      [actionsDisabled]="!projectId() || (fileOps()?.busy() ?? false)"
-      (fileSelected)="openFile($event)"
-      (folderSelected)="selectedFolder.set($event)"
-      (renameRequested)="requestRename($event)"
-      (deleteRequested)="requestDelete($event)"
-      (createFileRequested)="fileOps()?.openCreate('')"
-      (createFolderRequested)="fileOps()?.openCreateFolder('')"
-      (uploadFileRequested)="fileOps()?.triggerFilePicker('')"
-      (createFileInFolder)="fileOps()?.openCreate($event)"
-      (createFolderInFolder)="fileOps()?.openCreateFolder($event)"
-      (uploadFileInFolder)="fileOps()?.triggerFilePicker($event)"
+    <p-splitter
+      class="workspace__splitter"
+      [panelSizes]="[18, 42, 40]"
+      [minSizes]="[12, 20, 20]"
+      stateKey="scribers-workspace-layout"
+      stateStorage="local"
     >
-      <app-file-operations
-        [projectId]="projectId()"
-        [files]="files()"
-        [selectedFolder]="selectedFolder()"
-        (fileCreated)="onFileCreated($event)"
-        (fileRenamed)="onFileRenamed($event)"
-        (fileDeleted)="onFileDeleted($event)"
-        (fileUploaded)="onFileUploaded()"
-      />
-    </app-file-panel>
+      <ng-template #panel>
+        <p-splitter
+          class="workspace__sidebar-splitter"
+          [class.workspace__sidebar-splitter--collapsed]="!contentsExpanded()"
+          layout="vertical"
+          [panelSizes]="[60, 40]"
+          [minSizes]="[20, 15]"
+          stateKey="scribers-sidebar-layout"
+          stateStorage="local"
+        >
+          <ng-template #panel>
+            <app-file-panel
+              [files]="files()"
+              [activeFile]="activeTab()"
+              [selectedFolder]="selectedFolder()"
+              [loading]="filesLoading()"
+              [error]="filesError()"
+              [actionsDisabled]="!projectId() || (fileOps()?.busy() ?? false)"
+              (fileSelected)="openFile($event)"
+              (folderSelected)="selectedFolder.set($event)"
+              (renameRequested)="requestRename($event)"
+              (deleteRequested)="requestDelete($event)"
+              (createFileRequested)="fileOps()?.openCreate('')"
+              (createFolderRequested)="fileOps()?.openCreateFolder('')"
+              (uploadFileRequested)="fileOps()?.triggerFilePicker('')"
+              (createFileInFolder)="fileOps()?.openCreate($event)"
+              (createFolderInFolder)="fileOps()?.openCreateFolder($event)"
+              (uploadFileInFolder)="fileOps()?.triggerFilePicker($event)"
+            >
+              <app-file-operations
+                [projectId]="projectId()"
+                [files]="files()"
+                [selectedFolder]="selectedFolder()"
+                (fileCreated)="onFileCreated($event)"
+                (fileRenamed)="onFileRenamed($event)"
+                (fileDeleted)="onFileDeleted($event)"
+                (fileUploaded)="onFileUploaded()"
+              />
+            </app-file-panel>
+          </ng-template>
 
-    <section class="workspace__editor">
-      <app-editor-tabs
-        [tabs]="openTabs()"
-        [activeTab]="activeTab()"
-        (tabSelected)="openFile($event)"
-        (tabClosed)="closeTab($event)"
-      />
+          <ng-template #panel>
+            <app-contents-panel
+              [content]="content()"
+              [fileName]="activeTab()"
+              (headingSelected)="onHeadingSelected($event)"
+              (expandedChange)="contentsExpanded.set($event)"
+            />
+          </ng-template>
+        </p-splitter>
+      </ng-template>
 
-      @if (editorError(); as err) {
-        <p class="workspace__error" role="alert">{{ err }}</p>
-      }
+      <ng-template #panel>
+        <section class="workspace__editor">
+          <app-editor-tabs
+            [tabs]="openTabs()"
+            [activeTab]="activeTab()"
+            (tabSelected)="openFile($event)"
+            (tabClosed)="closeTab($event)"
+          />
 
-      <app-editor
-        class="workspace__codemirror"
-        [content]="content()"
-        [fileName]="activeTab()"
-        [cursorTarget]="cursorTarget()"
-        (contentChange)="onContentChange($event)"
-        (saveRequested)="onSaveRequested()"
-      />
+          @if (editorError(); as err) {
+            <p class="workspace__error" role="alert">{{ err }}</p>
+          }
 
-      <app-diagnostics-panel
-        [diagnostics]="diagnostics()"
-        (diagnosticSelected)="onDiagnosticSelected($event)"
-      />
-    </section>
+          <p-splitter
+            class="workspace__editor-splitter"
+            [class.workspace__editor-splitter--empty]="diagnostics().length === 0"
+            [class.workspace__editor-splitter--collapsed]="
+              diagnostics().length > 0 && !diagnosticsExpanded()
+            "
+            layout="vertical"
+            [panelSizes]="[75, 25]"
+            [minSizes]="[30, 12]"
+            stateKey="scribers-editor-diagnostics-layout"
+            stateStorage="local"
+          >
+            <ng-template #panel>
+              @if (activeTab()) {
+                <app-editor
+                  class="workspace__codemirror"
+                  [content]="content()"
+                  [fileName]="activeTab()"
+                  [cursorTarget]="cursorTarget()"
+                  (contentChange)="onContentChange($event)"
+                  (saveRequested)="onSaveRequested()"
+                />
+              } @else {
+                <div class="workspace__codemirror workspace__empty">
+                  <p>{{ t('editor.selectFile') }}</p>
+                </div>
+              }
+            </ng-template>
 
-    <app-preview-panel
-      class="workspace__preview"
-      [projectId]="projectId()"
-      [generation]="generation()"
-      [pages]="pages()"
-      [stale]="compileFailed()"
-    />
+            <ng-template #panel>
+              <app-diagnostics-panel
+                [diagnostics]="diagnostics()"
+                (diagnosticSelected)="onDiagnosticSelected($event)"
+                (expandedChange)="diagnosticsExpanded.set($event)"
+              />
+            </ng-template>
+          </p-splitter>
+        </section>
+      </ng-template>
+
+      <ng-template #panel>
+        <app-preview-panel
+          class="workspace__preview"
+          [projectId]="projectId()"
+          [generation]="generation()"
+          [pages]="pages()"
+          [stale]="compileFailed()"
+          [compiling]="compiling()"
+          (compileRequested)="onSaveRequested()"
+        />
+      </ng-template>
+    </p-splitter>
   </div>
 </div>

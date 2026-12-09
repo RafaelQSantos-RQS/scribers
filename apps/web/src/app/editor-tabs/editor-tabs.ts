@@ -19,7 +19,6 @@ export class EditorTabs {
   }
 
   closeTab(name: string): void {
-    if (name === 'main.typ') return;
     this.tabClosed.emit(name);
   }
 

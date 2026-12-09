@@ -7,6 +7,7 @@
 .tabs {
   display: flex;
   align-items: stretch;
+  min-height: 2.25rem;
   overflow-x: auto;
 }
 

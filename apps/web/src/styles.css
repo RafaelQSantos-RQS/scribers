@@ -8,3 +8,80 @@ body {
   background: #fff;
   color: #1f2937;
 }
+
+.workspace__splitter .p-splitter-gutter {
+  background: linear-gradient(
+    to right,
+    transparent 1px,
+    var(--p-surface-200, #e5e7eb) 1px,
+    var(--p-surface-200, #e5e7eb) 2px,
+    transparent 2px
+  );
+  transition: background 0.15s ease;
+}
+
+.workspace__sidebar-splitter .p-splitter-gutter,
+.workspace__editor-splitter .p-splitter-gutter {
+  background: linear-gradient(
+    to bottom,
+    transparent 1px,
+    var(--p-surface-200, #e5e7eb) 1px,
+    var(--p-surface-200, #e5e7eb) 2px,
+    transparent 2px
+  );
+}
+
+.workspace__splitter .p-splitter-gutter-handle {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.workspace__splitter .p-splitter-gutter:hover,
+.workspace__splitter .p-splitter-gutter:focus-within,
+.workspace__splitter .p-splitter-gutter-resizing {
+  background: var(--p-surface-300, #d1d5db);
+}
+
+.workspace__splitter .p-splitter-gutter:hover .p-splitter-gutter-handle,
+.workspace__splitter .p-splitter-gutter:focus-within .p-splitter-gutter-handle,
+.workspace__splitter .p-splitter-gutter-resizing .p-splitter-gutter-handle {
+  opacity: 1;
+}
+
+.workspace__sidebar-splitter--collapsed > .p-splitterpanel:first-child {
+  flex: 1 1 auto !important;
+  height: auto !important;
+}
+
+.workspace__sidebar-splitter--collapsed > .p-splitterpanel:last-child {
+  flex: 0 0 auto !important;
+  height: auto !important;
+}
+
+.workspace__sidebar-splitter--collapsed > .p-splitter-gutter {
+  pointer-events: none;
+}
+
+.workspace__editor-splitter--empty > .p-splitter-gutter,
+.workspace__editor-splitter--empty > .p-splitterpanel:last-child {
+  display: none;
+}
+
+.workspace__editor-splitter--empty > .p-splitterpanel:first-child {
+  flex: 1 1 100% !important;
+  height: 100% !important;
+}
+
+.workspace__editor-splitter--collapsed > .p-splitterpanel:first-child {
+  flex: 1 1 auto !important;
+  height: auto !important;
+}
+
+.workspace__editor-splitter--collapsed > .p-splitterpanel:last-child {
+  flex: 0 0 auto !important;
+  height: auto !important;
+}
+
+.workspace__editor-splitter--collapsed > .p-splitter-gutter {
+  pointer-events: none;
+}
