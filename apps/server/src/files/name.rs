@@ -17,28 +17,38 @@ pub(crate) fn validate_project_id(project_id: &str) -> Result<(), FileError> {
     Ok(())
 }
 
-pub(crate) fn validate_name(name: &str) -> Result<FileKind, FileError> {
-    if name.is_empty()
-        || name == "."
-        || name == ".."
-        || name.contains("..")
-        || name.chars().any(|c| matches!(c, '/' | '\\' | '\0'))
+pub(crate) fn validate_relative_path(path: &str) -> Result<(), FileError> {
+    if path.is_empty()
+        || path.starts_with('/')
+        || path.ends_with('/')
+        || path.chars().any(|c| matches!(c, '\\' | '\0'))
     {
         return Err(FileError::InvalidName);
     }
-    kind_for(name).ok_or(FileError::UnsupportedExtension)
+
+    for segment in path.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(FileError::InvalidName);
+        }
+    }
+
+    Ok(())
 }
 
-pub(crate) fn kind_for(name: &str) -> Option<FileKind> {
-    let ext = name.rsplit_once('.')?.1;
+pub(crate) fn kind_for(name: &str) -> FileKind {
+    let file_name = name.rsplit('/').next().unwrap_or(name);
+    let Some((_, ext)) = file_name.rsplit_once('.') else {
+        return FileKind::File;
+    };
+
     if ext.eq_ignore_ascii_case("typ") {
-        Some(FileKind::Typst)
-    } else if ["png", "jpg", "jpeg", "svg"]
+        FileKind::Typst
+    } else if ["png", "jpg", "jpeg", "svg", "webp"]
         .iter()
         .any(|image| ext.eq_ignore_ascii_case(image))
     {
-        Some(FileKind::Image)
+        FileKind::Image
     } else {
-        None
+        FileKind::File
     }
 }

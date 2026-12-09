@@ -33,7 +33,7 @@ export class ApiService {
 
   readFile(projectId: string, name: string): Observable<string> {
     return this.http.get(
-      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+      `${this.base}/projects/${projectId}/files/item/${this.encodePath(name)}`,
       { responseType: 'text' },
     );
   }
@@ -42,29 +42,36 @@ export class ApiService {
     return this.http.post<ProjectFile>(`${this.base}/projects/${projectId}/files`, { name });
   }
 
+  createFolder(projectId: string, path: string): Observable<ProjectFile> {
+    return this.http.post<ProjectFile>(`${this.base}/projects/${projectId}/folders`, { name: path });
+  }
+
   writeFile(projectId: string, name: string, content: string): Observable<void> {
     return this.http.put<void>(
-      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+      `${this.base}/projects/${projectId}/files/item/${this.encodePath(name)}`,
       content,
     );
   }
 
   renameFile(projectId: string, name: string, newName: string): Observable<void> {
     return this.http.patch<void>(
-      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+      `${this.base}/projects/${projectId}/files/item/${this.encodePath(name)}`,
       { newName },
     );
   }
 
   deleteFile(projectId: string, name: string): Observable<void> {
     return this.http.delete<void>(
-      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+      `${this.base}/projects/${projectId}/files/item/${this.encodePath(name)}`,
     );
   }
 
-  uploadImage(projectId: string, file: File): Observable<ProjectFile> {
+  uploadFile(projectId: string, file: File, folder?: string): Observable<ProjectFile> {
     const form = new FormData();
     form.append('file', file);
+    if (folder) {
+      form.append('folder', folder);
+    }
     return this.http.post<ProjectFile>(`${this.base}/projects/${projectId}/files/upload`, form);
   }
 
@@ -78,5 +85,9 @@ export class ApiService {
 
   pdfUrl(projectId: string, generation: number): string {
     return `${this.base}/projects/${projectId}/pdf?generation=${generation}`;
+  }
+
+  private encodePath(path: string): string {
+    return path.split('/').map(encodeURIComponent).join('/');
   }
 }

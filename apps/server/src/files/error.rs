@@ -4,6 +4,7 @@ use std::io;
 #[derive(Debug)]
 pub(crate) enum FileError {
     InvalidName,
+    #[allow(dead_code)] // Kept for routes/files.rs until T-42.
     UnsupportedExtension,
     Reserved,
     NotFound,

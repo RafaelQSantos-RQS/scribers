@@ -199,3 +199,49 @@ async fn forget_should_discard_project_state() {
     assert_eq!(cache.latest_generation(&id), None);
     fs::remove_dir_all(&root).expect("limpar temporário");
 }
+
+#[tokio::test]
+async fn compile_should_resolve_import_from_subfolder() {
+    let cache = CompileCache::new();
+    let id = project_id();
+    let root = temp_root();
+    fs::create_dir_all(root.join("chapters")).expect("criar subpasta");
+    fs::write(root.join("chapters/intro.typ"), "#let title = \"Hello\"\n")
+        .expect("gravar intro.typ");
+    write_main(&root, "#import \"chapters/intro.typ\": *\n= #title\n");
+
+    let outcome = cache
+        .compile(&id, root.clone())
+        .await
+        .expect("compilação");
+
+    assert!(outcome.ok, "esperado sucesso: {:?}", outcome.diagnostics);
+    fs::remove_dir_all(&root).expect("limpar temporário");
+}
+
+#[tokio::test]
+async fn compile_should_report_diagnostic_file_for_subfolder_import() {
+    let cache = CompileCache::new();
+    let id = project_id();
+    let root = temp_root();
+    fs::create_dir_all(root.join("chapters")).expect("criar subpasta");
+    fs::write(root.join("chapters/intro.typ"), "#let x = unknown_var\n")
+        .expect("gravar intro.typ");
+    write_main(&root, "#import \"chapters/intro.typ\": *\n");
+
+    let outcome = cache
+        .compile(&id, root.clone())
+        .await
+        .expect("compilação");
+
+    assert!(!outcome.ok, "esperada falha de compilação");
+    assert!(
+        outcome
+            .diagnostics
+            .iter()
+            .any(|d| d.file == "chapters/intro.typ"),
+        "esperado diagnóstico em chapters/intro.typ: {:?}",
+        outcome.diagnostics
+    );
+    fs::remove_dir_all(&root).expect("limpar temporário");
+}

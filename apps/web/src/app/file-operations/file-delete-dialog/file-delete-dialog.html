@@ -10,7 +10,11 @@
   >
     @if (fileName(); as name) {
       <p class="dialog__message">
-        {{ t('dialogs.deleteFile.confirm', { name }) }}
+        {{
+          isFolder()
+            ? t('dialogs.deleteFile.confirmFolder', { name })
+            : t('dialogs.deleteFile.confirm', { name })
+        }}
       </p>
     }
 

@@ -77,4 +77,19 @@ describe('Editor', () => {
 
     expect(component.cursorPosition()).toEqual({ line: 2, column: 9 });
   });
+
+  it('switches between Typst highlighting for .typ and plain text for other extensions', async () => {
+    fixture.componentRef.setInput('fileName', 'chapters/intro.TYP');
+    fixture.componentRef.setInput('content', '= Heading');
+    await fixture.whenStable();
+
+    const typstContent = (fixture.nativeElement as HTMLElement).querySelector('.cm-content');
+    expect(typstContent?.textContent).toContain('= Heading');
+
+    fixture.componentRef.setInput('fileName', 'refs.bib');
+    fixture.componentRef.setInput('content', '@article{a,}');
+    await fixture.whenStable();
+
+    expect(typstContent?.textContent).toContain('@article{a,}');
+  });
 });

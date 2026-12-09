@@ -17,7 +17,6 @@ import { FileDeleteDialog } from './file-delete-dialog/file-delete-dialog';
 import { FileNameDialog } from './file-name-dialog/file-name-dialog';
 
 const MAIN_FILE = 'main.typ';
-const ALLOWED_IMAGE_RE = /\.(png|jpe?g|svg)$/i;
 
 export interface FileRenamedEvent {
   oldName: string;
@@ -37,6 +36,16 @@ function extractErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function basename(path: string): string {
+  const idx = path.lastIndexOf('/');
+  return idx === -1 ? path : path.slice(idx + 1);
+}
+
+function dirname(path: string): string {
+  const idx = path.lastIndexOf('/');
+  return idx === -1 ? '' : path.slice(0, idx);
+}
+
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ButtonModule, FileDeleteDialog, FileNameDialog, TranslocoDirective],
@@ -47,23 +56,26 @@ function extractErrorMessage(err: unknown, fallback: string): string {
 export class FileOperations {
   private readonly api = inject(ApiService);
   private readonly transloco = inject(TranslocoService);
-  private readonly imageInput = viewChild<ElementRef<HTMLInputElement>>('imageInput');
+  private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
   readonly projectId = input<string>('');
   readonly files = input<ProjectFile[]>([]);
+  readonly selectedFolder = input<string>('');
 
   readonly fileCreated = output<ProjectFile>();
   readonly fileRenamed = output<FileRenamedEvent>();
   readonly fileDeleted = output<string>();
-  readonly imageUploaded = output<ProjectFile>();
+  readonly fileUploaded = output<ProjectFile>();
 
   get renameNotice(): string {
     return this.transloco.translate('dialogs.renameFile.notice');
   }
 
   readonly createVisible = signal(false);
+  readonly createFolderVisible = signal(false);
   readonly renameVisible = signal(false);
   readonly deleteVisible = signal(false);
+  readonly targetFolder = signal<string>('');
   readonly renameTarget = signal<ProjectFile | null>(null);
   readonly deleteTarget = signal<ProjectFile | null>(null);
 
@@ -71,7 +83,13 @@ export class FileOperations {
   readonly dialogError = signal<string | null>(null);
   readonly operationError = signal<string | null>(null);
 
-  openCreate(): void {
+  renameInitialName(): string {
+    const target = this.renameTarget();
+    return target ? basename(target.name) : '';
+  }
+
+  openCreate(folder?: string): void {
+    this.targetFolder.set(folder ?? this.selectedFolder());
     this.dialogError.set(null);
     this.operationError.set(null);
     this.createVisible.set(true);
@@ -86,14 +104,17 @@ export class FileOperations {
     const projectId = this.projectId();
     if (!projectId) return;
 
-    if (this.files().some((f) => f.name === name)) {
-      this.dialogError.set(this.transloco.translate('files.errors.exists', { name }));
+    const folder = this.targetFolder();
+    const fullPath = folder ? `${folder}/${name}` : name;
+
+    if (this.files().some((f) => f.name === fullPath)) {
+      this.dialogError.set(this.transloco.translate('files.errors.exists', { name: fullPath }));
       return;
     }
 
     this.busy.set(true);
     this.dialogError.set(null);
-    this.api.createFile(projectId, name).subscribe({
+    this.api.createFile(projectId, fullPath).subscribe({
       next: (created) => {
         this.busy.set(false);
         this.createVisible.set(false);
@@ -103,6 +124,47 @@ export class FileOperations {
         this.busy.set(false);
         this.dialogError.set(
           extractErrorMessage(err, this.transloco.translate('files.errors.create')),
+        );
+      },
+    });
+  }
+
+  openCreateFolder(folder?: string): void {
+    this.targetFolder.set(folder ?? this.selectedFolder());
+    this.dialogError.set(null);
+    this.operationError.set(null);
+    this.createFolderVisible.set(true);
+  }
+
+  cancelCreateFolder(): void {
+    this.createFolderVisible.set(false);
+    this.dialogError.set(null);
+  }
+
+  submitCreateFolder(name: string): void {
+    const projectId = this.projectId();
+    if (!projectId) return;
+
+    const folder = this.targetFolder();
+    const fullPath = folder ? `${folder}/${name}` : name;
+
+    if (this.files().some((f) => f.name === fullPath)) {
+      this.dialogError.set(this.transloco.translate('files.errors.exists', { name: fullPath }));
+      return;
+    }
+
+    this.busy.set(true);
+    this.dialogError.set(null);
+    this.api.createFolder(projectId, fullPath).subscribe({
+      next: (created) => {
+        this.busy.set(false);
+        this.createFolderVisible.set(false);
+        this.fileCreated.emit(created);
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.dialogError.set(
+          extractErrorMessage(err, this.transloco.translate('files.errors.createFolder')),
         );
       },
     });
@@ -127,19 +189,22 @@ export class FileOperations {
     const target = this.renameTarget();
     if (!projectId || !target || target.name === MAIN_FILE) return;
 
-    if (this.files().some((f) => f.name === newName)) {
-      this.dialogError.set(this.transloco.translate('files.errors.exists', { name: newName }));
+    const parent = dirname(target.name);
+    const fullNewName = parent ? `${parent}/${newName}` : newName;
+
+    if (this.files().some((f) => f.name === fullNewName)) {
+      this.dialogError.set(this.transloco.translate('files.errors.exists', { name: fullNewName }));
       return;
     }
 
     this.busy.set(true);
     this.dialogError.set(null);
-    this.api.renameFile(projectId, target.name, newName).subscribe({
+    this.api.renameFile(projectId, target.name, fullNewName).subscribe({
       next: () => {
         this.busy.set(false);
         this.renameVisible.set(false);
         this.renameTarget.set(null);
-        this.fileRenamed.emit({ oldName: target.name, newName });
+        this.fileRenamed.emit({ oldName: target.name, newName: fullNewName });
       },
       error: (err: unknown) => {
         this.busy.set(false);
@@ -187,34 +252,31 @@ export class FileOperations {
     });
   }
 
-  triggerImagePicker(): void {
+  triggerFilePicker(folder?: string): void {
+    this.targetFolder.set(folder ?? this.selectedFolder());
     this.operationError.set(null);
-    this.imageInput()?.nativeElement.click();
+    this.fileInput()?.nativeElement.click();
   }
 
-  onImageSelected(event: Event): void {
+  onFileSelected(event: Event): void {
     const inputEl = event.target as HTMLInputElement;
     const file = inputEl.files?.[0];
     inputEl.value = '';
     if (!file) return;
-    this.uploadImageFile(file);
+    this.uploadSelectedFile(file);
   }
 
-  uploadImageFile(file: File): void {
-    if (!ALLOWED_IMAGE_RE.test(file.name)) {
-      this.operationError.set(this.transloco.translate('files.errors.invalidImage'));
-      return;
-    }
-
+  uploadSelectedFile(file: File): void {
     const projectId = this.projectId();
     if (!projectId) return;
 
+    const folder = this.targetFolder() || undefined;
     this.busy.set(true);
     this.operationError.set(null);
-    this.api.uploadImage(projectId, file).subscribe({
+    this.api.uploadFile(projectId, file, folder).subscribe({
       next: (uploaded) => {
         this.busy.set(false);
-        this.imageUploaded.emit(uploaded);
+        this.fileUploaded.emit(uploaded);
       },
       error: (err: unknown) => {
         this.busy.set(false);

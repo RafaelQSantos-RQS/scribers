@@ -59,14 +59,15 @@ fn write_bytes_round_trips_image() {
 }
 
 #[test]
-fn list_returns_flat_sorted_regular_files() {
+fn list_returns_recursive_sorted_entries() {
     let temp = temp_root();
     let store = FileStore::create(&temp, "p1").expect("criar store");
     store.write_text("z.typ", "z").expect("gravar z");
     store.write_bytes("a.png", &[1, 2, 3]).expect("gravar a");
-    let subdir = temp.join("projects/p1/pasta");
-    fs::create_dir(&subdir).expect("criar subpasta");
-    fs::write(subdir.join("escondido.typ"), "x").expect("gravar na subpasta");
+    store.create_folder("pasta").expect("criar subpasta");
+    store
+        .write_text("pasta/escondido.typ", "x")
+        .expect("gravar na subpasta");
 
     let entries = store.list().expect("listar arquivos");
 
@@ -82,6 +83,16 @@ fn list_returns_flat_sorted_regular_files() {
                 name: MAIN.into(),
                 kind: FileKind::Typst,
                 size: INITIAL_MAIN.len() as u64,
+            },
+            FileEntry {
+                name: "pasta".into(),
+                kind: FileKind::Folder,
+                size: 0,
+            },
+            FileEntry {
+                name: "pasta/escondido.typ".into(),
+                kind: FileKind::Typst,
+                size: 1,
             },
             FileEntry {
                 name: "z.typ".into(),
@@ -100,7 +111,11 @@ fn write_rejects_traversal_and_invalid_names_without_writing() {
 
     for name in [
         "../segredo.typ",
-        "a/b.typ",
+        "/abs.typ",
+        "a/",
+        "a//b.typ",
+        "a/../b.typ",
+        "a/./b.typ",
         "..",
         ".",
         "",
@@ -119,13 +134,54 @@ fn write_rejects_traversal_and_invalid_names_without_writing() {
 }
 
 #[test]
-fn write_rejects_unsupported_extension() {
+fn write_and_create_empty_file_support_arbitrary_extensions_and_dotfiles() {
     let temp = temp_root();
     let store = FileStore::create(&temp, "p1").expect("criar store");
 
-    let result = store.write_text("notas.txt", "texto");
+    store.create_empty_file("refs.bib").expect("criar bib");
+    store.create_empty_file("Makefile").expect("criar sem extensao");
+    store.create_empty_file(".gitignore").expect("criar dotfile");
+    store.write_text("config.json", "{}").expect("gravar json");
+    store.write_bytes("logo.webp", &[1, 2]).expect("gravar webp");
 
-    assert!(matches!(result, Err(FileError::UnsupportedExtension)));
+    let entries = store.list().expect("listar");
+    assert!(entries.iter().any(|e| e.name == "refs.bib" && e.kind == FileKind::File));
+    assert!(entries.iter().any(|e| e.name == "Makefile" && e.kind == FileKind::File));
+    assert!(entries.iter().any(|e| e.name == ".gitignore" && e.kind == FileKind::File));
+    assert!(entries.iter().any(|e| e.name == "config.json" && e.kind == FileKind::File));
+    assert!(entries.iter().any(|e| e.name == "logo.webp" && e.kind == FileKind::Image));
+
+    fs::remove_dir_all(&temp).expect("limpar temp");
+}
+
+#[test]
+fn create_folder_and_rename_move_between_folders() {
+    let temp = temp_root();
+    let store = FileStore::create(&temp, "p1").expect("criar store");
+
+    store.create_folder("chapters/empty").expect("criar pasta aninhada");
+    assert!(matches!(
+        store.create_folder("chapters/empty"),
+        Err(FileError::AlreadyExists)
+    ));
+
+    store.write_text("intro.typ", "hello").expect("gravar intro");
+    store
+        .rename("intro.typ", "chapters/intro.typ")
+        .expect("mover para subpasta");
+    assert_eq!(store.read("chapters/intro.typ").expect("ler"), b"hello");
+
+    assert!(matches!(
+        store.rename("chapters", "chapters/sub"),
+        Err(FileError::InvalidName)
+    ));
+
+    store.rename("chapters", "sections").expect("renomear pasta");
+    assert_eq!(store.read("sections/intro.typ").expect("ler"), b"hello");
+
+    store.delete("sections").expect("excluir pasta recursivamente");
+    assert!(matches!(store.read("sections/intro.typ"), Err(FileError::NotFound)));
+
     fs::remove_dir_all(&temp).expect("limpar temp");
 }
 

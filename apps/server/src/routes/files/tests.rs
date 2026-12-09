@@ -54,8 +54,8 @@ async fn read_file_returns_text_and_404_for_missing_file() {
         .write_text("cap.typ", "= Olá")
         .expect("gravar cap.typ");
 
-    let found = get(app.clone(), &format!("/api/projects/{id}/files/cap.typ")).await;
-    let missing = get(app, &format!("/api/projects/{id}/files/ausente.typ")).await;
+    let found = get(app.clone(), &format!("/api/projects/{id}/files/item/cap.typ")).await;
+    let missing = get(app, &format!("/api/projects/{id}/files/item/ausente.typ")).await;
 
     assert_eq!(found.status, StatusCode::OK, "{:?}", found.status);
     assert!(found.text().contains("= Olá"));
@@ -70,7 +70,7 @@ async fn create_and_write_typ_persists_content() {
     let base = format!("/api/projects/{id}/files");
 
     let created = post_json(app.clone(), &base, r#"{"name":"cap.typ"}"#).await;
-    let written = put_text(app, &format!("{base}/cap.typ"), "= Capítulo\nTexto.\n").await;
+    let written = put_text(app, &format!("{base}/item/cap.typ"), "= Capítulo\nTexto.\n").await;
 
     assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.status);
     assert_eq!(written.status, StatusCode::OK, "{:?}", written.status);
@@ -92,7 +92,7 @@ async fn rename_moves_typ_file() {
 
     let response = patch_json(
         app,
-        &format!("/api/projects/{id}/files/cap.typ"),
+        &format!("/api/projects/{id}/files/item/cap.typ"),
         r#"{"newName":"cap1.typ"}"#,
     )
     .await;
@@ -118,7 +118,7 @@ async fn rename_to_existing_name_returns_409() {
 
     let response = patch_json(
         app,
-        &format!("/api/projects/{id}/files/cap.typ"),
+        &format!("/api/projects/{id}/files/item/cap.typ"),
         r#"{"newName":"outro.typ"}"#,
     )
     .await;
@@ -145,7 +145,7 @@ async fn delete_removes_typ_file() {
         .write_text("cap.typ", "conteúdo")
         .expect("gravar cap.typ");
 
-    let response = delete(app, &format!("/api/projects/{id}/files/cap.typ")).await;
+    let response = delete(app, &format!("/api/projects/{id}/files/item/cap.typ")).await;
 
     assert_eq!(response.status, StatusCode::NO_CONTENT);
     assert!(
@@ -229,7 +229,7 @@ async fn traversal_name_is_rejected_without_writing() {
 
     let response = put_text(
         app,
-        &format!("/api/projects/{id}/files/..%2Ffora.typ"),
+        &format!("/api/projects/{id}/files/item/..%2Ffora.typ"),
         "vazamento",
     )
     .await;
@@ -241,13 +241,18 @@ async fn traversal_name_is_rejected_without_writing() {
 }
 
 #[tokio::test]
-async fn unsupported_extension_is_rejected_without_writing() {
+async fn arbitrary_extension_is_accepted() {
     let (app, dir, id) = fixture().await;
 
-    let response = put_text(app, &format!("/api/projects/{id}/files/notas.txt"), "texto").await;
+    let response = put_text(
+        app,
+        &format!("/api/projects/{id}/files/item/notas.txt"),
+        "texto",
+    )
+    .await;
 
-    assert_eq!(response.status, StatusCode::BAD_REQUEST);
-    assert!(!dir.join("projects").join(&id).join("notas.txt").exists());
+    assert_eq!(response.status, StatusCode::OK);
+    assert!(dir.join("projects").join(&id).join("notas.txt").exists());
     std::fs::remove_dir_all(dir).expect("limpar temp");
 }
 
@@ -257,7 +262,7 @@ async fn rename_main_typ_is_rejected() {
 
     let response = patch_json(
         app,
-        &format!("/api/projects/{id}/files/main.typ"),
+        &format!("/api/projects/{id}/files/item/main.typ"),
         r#"{"newName":"cap.typ"}"#,
     )
     .await;
@@ -276,7 +281,7 @@ async fn rename_main_typ_is_rejected() {
 async fn delete_main_typ_is_rejected() {
     let (app, dir, id) = fixture().await;
 
-    let response = delete(app, &format!("/api/projects/{id}/files/main.typ")).await;
+    let response = delete(app, &format!("/api/projects/{id}/files/item/main.typ")).await;
 
     assert!(response.status.is_client_error(), "{:?}", response.status);
     assert!(
@@ -320,5 +325,176 @@ async fn unknown_project_returns_404() {
     let response = get(app, &format!("/api/projects/{}/files", Uuid::new_v4())).await;
 
     assert_eq!(response.status, StatusCode::NOT_FOUND);
+    std::fs::remove_dir_all(dir).expect("limpar temp");
+}
+
+#[tokio::test]
+async fn folder_creation_nested_file_move_and_recursive_delete() {
+    let (app, dir, id) = fixture().await;
+
+    let created_folder = post_json(
+        app.clone(),
+        &format!("/api/projects/{id}/folders"),
+        r#"{"name":"chapters"}"#,
+    )
+    .await;
+    assert_eq!(created_folder.status, StatusCode::CREATED);
+    let folder_dto: serde_json::Value =
+        serde_json::from_slice(&created_folder.body).expect("json");
+    assert_eq!(folder_dto["name"], "chapters");
+    assert_eq!(folder_dto["kind"], "folder");
+
+    let created_file = post_json(
+        app.clone(),
+        &format!("/api/projects/{id}/files"),
+        r#"{"name":"chapters/intro.typ"}"#,
+    )
+    .await;
+    assert_eq!(created_file.status, StatusCode::CREATED);
+    let file_dto: serde_json::Value =
+        serde_json::from_slice(&created_file.body).expect("json");
+    assert_eq!(file_dto["name"], "chapters/intro.typ");
+    assert_eq!(file_dto["kind"], "typ");
+
+    let write = put_text(
+        app.clone(),
+        &format!("/api/projects/{id}/files/item/chapters/intro.typ"),
+        "= Intro",
+    )
+    .await;
+    assert_eq!(write.status, StatusCode::OK);
+
+    let read = get(
+        app.clone(),
+        &format!("/api/projects/{id}/files/item/chapters/intro.typ"),
+    )
+    .await;
+    assert_eq!(read.status, StatusCode::OK);
+    assert_eq!(read.body, b"= Intro");
+
+    let moved = patch_json(
+        app.clone(),
+        &format!("/api/projects/{id}/files/item/chapters/intro.typ"),
+        r#"{"newName":"chapters/part1.typ"}"#,
+    )
+    .await;
+    assert_eq!(moved.status, StatusCode::OK);
+
+    let deleted = delete(
+        app.clone(),
+        &format!("/api/projects/{id}/files/item/chapters"),
+    )
+    .await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert!(!dir.join("projects").join(&id).join("chapters").exists());
+
+    std::fs::remove_dir_all(dir).expect("limpar temp");
+}
+
+#[tokio::test]
+async fn upload_into_subfolder_and_binary_read_content_type() {
+    use axum::http::Method;
+    use tower::ServiceExt;
+
+    let (app, dir, id) = fixture().await;
+
+    let boundary = "----boundary-t42";
+    let mut body = Vec::new();
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"folder\"\r\n\r\nrefs\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sources.bib\"\r\nContent-Type: text/plain\r\n\r\n@book{{a, title={{A}}}}\r\n--{boundary}--\r\n"
+        )
+        .as_bytes(),
+    );
+
+    let upload_bib = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(format!("/api/projects/{id}/files/upload"))
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("resposta");
+    assert_eq!(upload_bib.status(), StatusCode::CREATED);
+    let bib_bytes = axum::body::to_bytes(upload_bib.into_body(), usize::MAX)
+        .await
+        .expect("bytes");
+    let bib_dto: serde_json::Value = serde_json::from_slice(&bib_bytes).expect("json");
+    assert_eq!(bib_dto["name"], "refs/sources.bib");
+    assert_eq!(bib_dto["kind"], "file");
+
+    let mut bin_body = Vec::new();
+    bin_body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"data.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    bin_body.extend_from_slice(&[0xFF, 0x00, 0xFE]);
+    bin_body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    let upload_bin = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(format!("/api/projects/{id}/files/upload"))
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(bin_body))
+                .expect("request"),
+        )
+        .await
+        .expect("resposta");
+    assert_eq!(upload_bin.status(), StatusCode::CREATED);
+
+    let read_bin = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri(format!("/api/projects/{id}/files/item/data.bin"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("resposta");
+    assert_eq!(read_bin.status(), StatusCode::OK);
+    assert_eq!(
+        read_bin.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("application/octet-stream")
+    );
+
+    let read_bib = app
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri(format!("/api/projects/{id}/files/item/refs/sources.bib"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("resposta");
+    assert_eq!(read_bib.status(), StatusCode::OK);
+    assert_eq!(
+        read_bib.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("text/plain; charset=utf-8")
+    );
+
     std::fs::remove_dir_all(dir).expect("limpar temp");
 }

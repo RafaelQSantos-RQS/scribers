@@ -5,10 +5,11 @@
         type="button"
         role="tab"
         class="tab__label"
+        [title]="tab"
         [attr.aria-selected]="tab === activeTab()"
         (click)="selectTab(tab)"
       >
-        {{ tab }}
+        {{ baseName(tab) }}
       </button>
       @if (tab !== 'main.typ') {
         <button

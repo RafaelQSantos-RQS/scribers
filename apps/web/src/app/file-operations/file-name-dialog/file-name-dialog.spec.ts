@@ -25,18 +25,22 @@ describe('FileNameDialog', () => {
     await fixture.whenStable();
   });
 
-  it('normalizes missing .typ extension and emits submitted', () => {
+  it('emits exact name without auto-appending .typ (including extensionless and dotfiles)', () => {
     const emitted: string[] = [];
     component.submitted.subscribe((name) => emitted.push(name));
 
-    component.onInput('cap2');
+    component.onInput('Makefile');
+    component.submit();
+    component.onInput('.gitignore');
+    component.submit();
+    component.onInput('notes.md');
     component.submit();
 
-    expect(emitted).toEqual(['cap2.typ']);
+    expect(emitted).toEqual(['Makefile', '.gitignore', 'notes.md']);
     expect(component.localError()).toBeNull();
   });
 
-  it('rejects main.typ and non-.typ extensions when requireTyp is true', () => {
+  it('rejects main.typ and invalid path segments', () => {
     const emitted: string[] = [];
     component.submitted.subscribe((name) => emitted.push(name));
 
@@ -45,10 +49,10 @@ describe('FileNameDialog', () => {
     expect(emitted).toEqual([]);
     expect(component.localError()).toContain('main.typ');
 
-    component.onInput('notas.txt');
+    component.onInput('a/b');
     component.submit();
     expect(emitted).toEqual([]);
-    expect(component.localError()).toContain('.typ');
+    expect(component.localError()).toBeTruthy();
   });
 
   it('renders the rename notice when provided', async () => {

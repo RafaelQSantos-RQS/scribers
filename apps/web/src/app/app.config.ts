@@ -14,7 +14,14 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     provideHttpClient(),
-    provideOptimus({ theme: { preset: Aura } }),
+    provideOptimus({
+      theme: {
+        preset: Aura,
+        options: {
+          darkModeSelector: false,
+        },
+      },
+    }),
     provideTransloco({
       config: {
         availableLangs: ['en'],

@@ -54,6 +54,7 @@ export class Workspace {
   readonly projectId = signal('');
   readonly projectName = signal(this.transloco.translate('workspace.defaultProjectName'));
   readonly files = signal<ProjectFile[]>([]);
+  readonly selectedFolder = signal<string>('');
   readonly filesLoading = signal(false);
   readonly filesError = signal<string | null>(null);
   readonly openTabs = signal<string[]>([MAIN_FILE]);
@@ -98,6 +99,10 @@ export class Workspace {
   }
 
   async openFile(name: string): Promise<void> {
+    const entry = this.files().find((f) => f.name === name);
+    if (entry && (entry.kind === 'folder' || entry.kind === 'image')) {
+      return;
+    }
     if (name === this.activeTab() && this.openTabs().includes(name)) {
       return;
     }
@@ -154,36 +159,57 @@ export class Workspace {
 
   async onFileCreated(file: ProjectFile): Promise<void> {
     this.refreshFiles();
-    await this.openFile(file.name);
+    if (file.kind === 'typ' || file.kind === 'file') {
+      await this.openFile(file.name);
+    }
   }
 
   onFileRenamed(event: FileRenamedEvent): void {
     this.refreshFiles();
     const { oldName, newName } = event;
-    this.openTabs.update((tabs) => tabs.map((t) => (t === oldName ? newName : t)));
-    if (this.activeTab() === oldName) {
-      this.activeTab.set(newName);
-    }
+    const oldPrefix = `${oldName}/`;
+    const newPrefix = `${newName}/`;
+    const remap = (path: string): string => {
+      if (path === oldName) return newName;
+      if (path.startsWith(oldPrefix)) return `${newPrefix}${path.slice(oldPrefix.length)}`;
+      return path;
+    };
+    this.openTabs.update((tabs) => tabs.map(remap));
+    this.activeTab.update(remap);
+    this.compileNow();
   }
 
   async onFileDeleted(name: string): Promise<void> {
     const id = this.projectId();
+    const prefix = `${name}/`;
+    const isAffected = (path: string) => path === name || path.startsWith(prefix);
+    const affectedTabs = this.openTabs().filter(isAffected);
     if (id) {
+      for (const tab of affectedTabs) {
+        this.saveState.discard(id, tab);
+      }
       this.saveState.discard(id, name);
     }
     this.refreshFiles();
-    if (this.openTabs().includes(name)) {
-      await this.closeTab(name);
+    if (affectedTabs.length > 0) {
+      const remaining = this.openTabs().filter((t) => !isAffected(t));
+      if (isAffected(this.activeTab())) {
+        const fallback = remaining[remaining.length - 1] ?? MAIN_FILE;
+        await this.switchToTab(fallback, () => remaining);
+      } else {
+        this.openTabs.set(remaining);
+      }
     }
+    this.compileNow();
   }
 
-  onImageUploaded(): void {
+  onFileUploaded(): void {
     this.refreshFiles();
   }
 
   async onDiagnosticSelected(diagnostic: Diagnostic): Promise<void> {
     const target = this.files().find((f) => f.name === diagnostic.file);
-    if (!target || target.kind !== 'typ') {
+    if (!target || (target.kind !== 'typ' && target.kind !== 'file')) {
       return;
     }
 
@@ -310,11 +336,14 @@ export class Workspace {
       this.openTabs.update(nextTabs);
       this.activeTab.set(target);
       this.content.set(text);
-    } catch {
+    } catch (err: unknown) {
       if (seq === this.switchSeq) {
-        this.editorError.set(
-          this.transloco.translate('workspace.errors.openFile', { name: target }),
-        );
+        const status = (err as { status?: number } | null)?.status;
+        const key =
+          status === 400 || status === 415 || status === 422
+            ? 'workspace.errors.binaryFile'
+            : 'workspace.errors.openFile';
+        this.editorError.set(this.transloco.translate(key, { name: target }));
       }
     }
   }

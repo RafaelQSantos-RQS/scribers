@@ -42,4 +42,14 @@ describe('FileDeleteDialog', () => {
     expect(cancelled).toBe(1);
     expect(component.visible()).toBe(false);
   });
+
+  it('displays recursive deletion warning when isFolder is true', async () => {
+    fixture.componentRef.setInput('fileName', 'chapters');
+    fixture.componentRef.setInput('isFolder', true);
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('chapters');
+    expect(host.textContent).toContain('recursively');
+  });
 });

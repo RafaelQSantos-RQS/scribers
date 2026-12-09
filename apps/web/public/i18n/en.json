@@ -30,29 +30,37 @@
     "downloadPdf": "Download PDF",
     "errors": {
       "loadFiles": "Could not load files.",
-      "openFile": "Could not open {{ name }}."
+      "openFile": "Could not open {{ name }}.",
+      "binaryFile": "Cannot open {{ name }}: binary or non-UTF-8 files are not supported in the editor."
     }
   },
   "files": {
     "ariaLabel": "Project files",
-    "title": "Files",
+    "title": "File Tree",
     "loading": "Loading files…",
     "mainBadge": "main",
     "imageTitle": "Image",
     "imageBadge": "img",
+    "fileTitle": "File",
+    "fileBadge": "file",
+    "actionsAria": "Actions for {{ name }}",
+    "newFileInFolderAria": "New file in {{ name }}",
+    "newFolderInFolderAria": "New folder in {{ name }}",
+    "uploadInFolderAria": "Upload file to {{ name }}",
     "renameAria": "Rename {{ name }}",
     "deleteAria": "Delete {{ name }}",
     "empty": "No files.",
     "newFile": "New file",
-    "addImage": "Add image",
-    "selectImageAria": "Select image",
+    "newFolder": "New folder",
+    "uploadFile": "Upload file",
+    "selectFileAria": "Select file",
     "errors": {
-      "exists": "A file named {{ name }} already exists.",
+      "exists": "An item named {{ name }} already exists.",
       "create": "Could not create the file.",
-      "rename": "Could not rename the file.",
-      "delete": "Could not delete the file.",
-      "invalidImage": "Select a PNG, JPG or SVG image.",
-      "upload": "Could not upload the image."
+      "createFolder": "Could not create the folder.",
+      "rename": "Could not rename the item.",
+      "delete": "Could not delete the item.",
+      "upload": "Could not upload the file."
     }
   },
   "editor": {
@@ -88,28 +96,31 @@
   "dialogs": {
     "createFile": {
       "header": "New file",
-      "label": "File name (.typ)",
+      "label": "File name",
       "placeholder": "cap2.typ"
     },
+    "createFolder": {
+      "header": "New folder",
+      "label": "Folder name",
+      "placeholder": "chapters"
+    },
     "renameFile": {
-      "header": "Rename file",
+      "header": "Rename item",
       "label": "New name",
       "placeholder": "capitulo2.typ",
       "notice": "Note: references to this file in other .typ files are not rewritten automatically."
     },
     "deleteFile": {
-      "header": "Delete file",
-      "confirm": "Are you sure you want to delete {{ name }}?"
+      "header": "Delete item",
+      "confirm": "Are you sure you want to delete {{ name }}?",
+      "confirmFolder": "Are you sure you want to delete folder {{ name }} and all its contents recursively?"
     },
     "fileName": {
       "errors": {
-        "empty": "Enter a file name.",
-        "invalid": "Invalid file name.",
-        "requireTyp": "The file must have a .typ extension.",
+        "empty": "Enter a name.",
+        "invalid": "Invalid name.",
         "forbidden": "{{ name }} cannot be used here.",
-        "sameAs": "Enter a new name different from the current one.",
-        "invalidImageExt": "Use a valid image extension (.png, .jpg, .jpeg or .svg).",
-        "reserved": "Reserved name."
+        "sameAs": "Enter a new name different from the current one."
       }
     }
   }

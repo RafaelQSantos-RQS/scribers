@@ -13,6 +13,7 @@ import { DialogModule } from '@openng/optimus-ui/dialog';
 export class FileDeleteDialog {
   readonly visible = model<boolean>(false);
   readonly fileName = input<string>('');
+  readonly isFolder = input<boolean>(false);
   readonly error = input<string | null>(null);
   readonly busy = input<boolean>(false);
 

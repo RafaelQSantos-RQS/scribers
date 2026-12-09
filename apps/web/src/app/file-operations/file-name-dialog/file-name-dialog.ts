@@ -15,8 +15,6 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { DialogModule } from '@openng/optimus-ui/dialog';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|svg)$/i;
-
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ButtonModule, DialogModule, FormsModule, InputTextModule, TranslocoDirective],
@@ -35,7 +33,6 @@ export class FileNameDialog {
   readonly notice = input<string | null>(null);
   readonly error = input<string | null>(null);
   readonly busy = input<boolean>(false);
-  readonly requireTyp = input<boolean>(true);
   readonly forbiddenName = input<string>('main.typ');
   readonly disallowedSameAs = input<string | null>(null);
 
@@ -94,29 +91,12 @@ export class FileNameDialog {
       return { error: this.transloco.translate('dialogs.fileName.errors.invalid') };
     }
 
-    if (this.requireTyp()) {
-      const normalized = trimmed.includes('.') ? trimmed : `${trimmed}.typ`;
-      if (!normalized.toLowerCase().endsWith('.typ')) {
-        return { error: this.transloco.translate('dialogs.fileName.errors.requireTyp') };
-      }
-      if (normalized === this.forbiddenName()) {
-        return {
-          error: this.transloco.translate('dialogs.fileName.errors.forbidden', {
-            name: this.forbiddenName(),
-          }),
-        };
-      }
-      if (this.disallowedSameAs() && normalized === this.disallowedSameAs()) {
-        return { error: this.transloco.translate('dialogs.fileName.errors.sameAs') };
-      }
-      return { value: normalized };
-    }
-
-    if (!IMAGE_EXT_RE.test(trimmed)) {
-      return { error: this.transloco.translate('dialogs.fileName.errors.invalidImageExt') };
-    }
     if (trimmed === this.forbiddenName()) {
-      return { error: this.transloco.translate('dialogs.fileName.errors.reserved') };
+      return {
+        error: this.transloco.translate('dialogs.fileName.errors.forbidden', {
+          name: this.forbiddenName(),
+        }),
+      };
     }
     if (this.disallowedSameAs() && trimmed === this.disallowedSameAs()) {
       return { error: this.transloco.translate('dialogs.fileName.errors.sameAs') };

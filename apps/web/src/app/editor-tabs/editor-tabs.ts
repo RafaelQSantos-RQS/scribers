@@ -22,4 +22,9 @@ export class EditorTabs {
     if (name === 'main.typ') return;
     this.tabClosed.emit(name);
   }
+
+  baseName(path: string): string {
+    const idx = path.lastIndexOf('/');
+    return idx >= 0 ? path.slice(idx + 1) : path;
+  }
 }

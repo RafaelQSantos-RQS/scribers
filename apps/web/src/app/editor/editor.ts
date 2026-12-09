@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { HighlightStyle, LanguageSupport, syntaxHighlighting } from '@codemirror/language';
-import { EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   drawSelection,
   EditorView,
@@ -56,13 +56,16 @@ export interface EditorCursorTarget extends EditorCursorPosition {
 })
 export class Editor {
   readonly content = input<string>('');
+  readonly fileName = input<string>('main.typ');
   readonly cursorTarget = input<EditorCursorTarget | null>(null);
   readonly contentChange = output<string>();
   readonly saveRequested = output<void>();
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
+  private readonly languageCompartment = new Compartment();
   private view: EditorView | undefined;
   private syncing = false;
+  private currentIsTypst = true;
   private pendingPosition: EditorCursorPosition | null = null;
   private appliedCursorSeq = 0;
 
@@ -71,7 +74,9 @@ export class Editor {
       write: () => {
         const host = this.host().nativeElement;
         const target = this.cursorTarget();
+        const isTypst = this.isTypstFile(this.fileName());
         if (!this.view) {
+          this.currentIsTypst = isTypst;
           this.view = new EditorView({
             parent: host,
             state: EditorState.create({
@@ -93,8 +98,7 @@ export class Editor {
                   ...defaultKeymap,
                   ...historyKeymap,
                 ]),
-                typstWithoutLint,
-                syntaxHighlighting(lightHighlight),
+                this.languageCompartment.of(this.languageExtensions(isTypst)),
                 EditorView.updateListener.of((update) => {
                   if (update.docChanged && !this.syncing) {
                     this.contentChange.emit(update.state.doc.toString());
@@ -107,6 +111,12 @@ export class Editor {
           return;
         }
 
+        if (isTypst !== this.currentIsTypst) {
+          this.currentIsTypst = isTypst;
+          this.view.dispatch({
+            effects: this.languageCompartment.reconfigure(this.languageExtensions(isTypst)),
+          });
+        }
         const value = this.content();
         if (value !== this.view.state.doc.toString()) {
           this.syncing = true;
@@ -178,5 +188,13 @@ export class Editor {
       scrollIntoView: true,
     });
     view.focus();
+  }
+
+  private isTypstFile(name: string): boolean {
+    return name.toLowerCase().endsWith('.typ');
+  }
+
+  private languageExtensions(isTypst: boolean): Extension[] {
+    return isTypst ? [typstWithoutLint, syntaxHighlighting(lightHighlight)] : [];
   }
 }

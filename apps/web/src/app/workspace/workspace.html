@@ -24,19 +24,29 @@
     <app-file-panel
       [files]="files()"
       [activeFile]="activeTab()"
+      [selectedFolder]="selectedFolder()"
       [loading]="filesLoading()"
       [error]="filesError()"
+      [actionsDisabled]="!projectId() || (fileOps()?.busy() ?? false)"
       (fileSelected)="openFile($event)"
+      (folderSelected)="selectedFolder.set($event)"
       (renameRequested)="requestRename($event)"
       (deleteRequested)="requestDelete($event)"
+      (createFileRequested)="fileOps()?.openCreate('')"
+      (createFolderRequested)="fileOps()?.openCreateFolder('')"
+      (uploadFileRequested)="fileOps()?.triggerFilePicker('')"
+      (createFileInFolder)="fileOps()?.openCreate($event)"
+      (createFolderInFolder)="fileOps()?.openCreateFolder($event)"
+      (uploadFileInFolder)="fileOps()?.triggerFilePicker($event)"
     >
       <app-file-operations
         [projectId]="projectId()"
         [files]="files()"
+        [selectedFolder]="selectedFolder()"
         (fileCreated)="onFileCreated($event)"
         (fileRenamed)="onFileRenamed($event)"
         (fileDeleted)="onFileDeleted($event)"
-        (imageUploaded)="onImageUploaded()"
+        (fileUploaded)="onFileUploaded()"
       />
     </app-file-panel>
 
@@ -55,6 +65,7 @@
       <app-editor
         class="workspace__codemirror"
         [content]="content()"
+        [fileName]="activeTab()"
         [cursorTarget]="cursorTarget()"
         (contentChange)="onContentChange($event)"
         (saveRequested)="onSaveRequested()"

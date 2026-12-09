@@ -56,6 +56,16 @@ Vale para **todas** as tasks. Nenhuma task pode ser marcada `done` sem cumprir e
 | T-38 | SeaORM: crate de migração e migração inicial | T-34 | `done` |
 | T-39 | Repositório de Projetos assíncrono com SeaORM | T-38 | `done` |
 | T-40 | Compilação automática ao abrir projeto | T-19 | `done` |
+| T-41 | Store de arquivos com subpastas e extensões arbitrárias | T-37 | `done` |
+| T-42 | API de arquivos e pastas com caminhos aninhados | T-41 | `done` |
+| T-43 | Árvore de pastas/arquivos e criação de qualquer extensão na UI | T-36, T-42 | `done` |
+| T-44 | Editor multi-extensão, abas com paths e diagnósticos | T-43 | `done` |
+| T-45 | Clique em arquivos de texto (`file`) e ícones reais na árvore | T-44 | `done` |
+| T-46 | Menu de ações (`p-menu`) com 3 pontinhos na árvore de arquivos | T-45 | `done` |
+| T-47 | Barra de ações compacta por ícones no painel de arquivos | T-46 | `done` |
+| T-48 | Cabeçalho `File Tree` com ações alinhadas à direita | T-47 | `done` |
+| T-49 | Desativar dark mode automático do Optimus UI (`darkModeSelector: false`) | T-11 | `done` |
+| T-50 | Botões do cabeçalho `File Tree` na raiz e preservação de case no título | T-48 | `done` |
 
 ## Ondas de execução
 
@@ -75,6 +85,8 @@ Tasks na mesma onda não dependem umas das outras e podem ser delegadas:
 12. **Onda 12** (higiene de código): T-34
 13. **Onda 13** (i18n e textos em inglês): T-35, T-36 (sequenciais) e T-37 (independente, só backend)
 14. **Onda 14** (SeaORM): T-38, T-39
+15. **Onda 15** (Pastas e extensões — Backend): T-41, T-42 (sequenciais)
+16. **Onda 16** (Pastas e extensões — Frontend): T-43, T-44 (sequenciais)
 
 As tasks da Onda 10 não são pré-requisito do MVP já aceito: são correções de qualidade apontadas na auditoria de `apps/server`. T-22 e T-23 alteram `files.rs`/`routes_files.rs` — se rodarem em paralelo, use worktrees separados ou integre uma antes da outra.
 

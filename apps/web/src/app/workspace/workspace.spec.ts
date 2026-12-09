@@ -29,7 +29,7 @@ describe('Workspace', () => {
     createFile: ReturnType<typeof vi.fn>;
     renameFile: ReturnType<typeof vi.fn>;
     deleteFile: ReturnType<typeof vi.fn>;
-    uploadImage: ReturnType<typeof vi.fn>;
+    uploadFile: ReturnType<typeof vi.fn>;
     compile: ReturnType<typeof vi.fn>;
     previewUrl: ReturnType<typeof vi.fn>;
     pdfUrl: ReturnType<typeof vi.fn>;
@@ -84,7 +84,7 @@ describe('Workspace', () => {
         currentFiles = currentFiles.filter((f) => f.name !== name);
         return of(undefined);
       }),
-      uploadImage: vi.fn((_projectId: string, file: File) => {
+      uploadFile: vi.fn((_projectId: string, file: File) => {
         const uploaded: ProjectFile = { name: file.name, kind: 'image', size: file.size };
         currentFiles = [...currentFiles, uploaded];
         return of(uploaded);
@@ -246,10 +246,15 @@ describe('Workspace', () => {
     expect(workspace.activeTab()).toBe('cap2.typ');
 
     // 2. Rename cap2.typ -> capitulo2.typ -> updates list and open tab
-    const renameBtn = host().querySelector(
-      '[aria-label="Rename cap2.typ"]',
+    const cap2MenuBtn = host().querySelector(
+      'button[aria-label="Actions for cap2.typ"]',
     ) as HTMLButtonElement;
-    renameBtn.click();
+    cap2MenuBtn.click();
+    await harness.fixture.whenStable();
+    const renameItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find((el) =>
+      el.textContent?.includes('Rename'),
+    ) as HTMLElement;
+    renameItem.click();
     await harness.fixture.whenStable();
     expect(fileOps.renameVisible()).toBe(true);
     expect(host().textContent).toContain(
@@ -269,18 +274,26 @@ describe('Workspace', () => {
     const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'diagrama.png', {
       type: 'image/png',
     });
-    fileOps.uploadImageFile(pngFile);
+    fileOps.uploadSelectedFile(pngFile);
     await harness.fixture.whenStable();
 
-    expect(api.uploadImage).toHaveBeenCalledWith('p1', pngFile);
+    expect(api.uploadFile).toHaveBeenCalledWith('p1', pngFile, undefined);
     expect(host().querySelector('app-file-panel')?.textContent).toContain('diagrama.png');
 
     // 4. Delete open file -> cancel keeps it; confirm deletes and closes its tab
-    const deleteBtn = host().querySelector(
-      '[aria-label="Delete capitulo2.typ"]',
-    ) as HTMLButtonElement;
-    deleteBtn.click();
-    await harness.fixture.whenStable();
+    const openDeleteMenu = async () => {
+      const menuBtn = host().querySelector(
+        'button[aria-label="Actions for capitulo2.typ"]',
+      ) as HTMLButtonElement;
+      menuBtn.click();
+      await harness.fixture.whenStable();
+      const deleteItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find(
+        (el) => el.textContent?.includes('Delete'),
+      ) as HTMLElement;
+      deleteItem.click();
+      await harness.fixture.whenStable();
+    };
+    await openDeleteMenu();
     expect(fileOps.deleteVisible()).toBe(true);
     expect(host().textContent).toContain('capitulo2.typ');
 
@@ -289,8 +302,7 @@ describe('Workspace', () => {
     expect(api.deleteFile).not.toHaveBeenCalled();
     expect(tabLabels()).toEqual(['main.typ', 'capitulo2.typ']);
 
-    deleteBtn.click();
-    await harness.fixture.whenStable();
+    await openDeleteMenu();
     fileOps.confirmDelete();
     await harness.fixture.whenStable();
 
@@ -491,5 +503,82 @@ describe('Workspace', () => {
     expect(flushSpy).not.toHaveBeenCalled();
     expect(workspace.activeTab()).toBe('main.typ');
     expect(tabLabels()).toEqual(['main.typ']);
+  });
+
+  it('opens UTF-8 non-.typ files, blocks folder/image, and shows friendly error for binary files', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    workspace.files.set([
+      { name: 'main.typ', kind: 'typ', size: 10 },
+      { name: 'chapters', kind: 'folder', size: 0 },
+      { name: 'logo.png', kind: 'image', size: 100 },
+      { name: 'refs.bib', kind: 'file', size: 20 },
+      { name: 'data.bin', kind: 'file', size: 30 },
+    ]);
+
+    await workspace.openFile('chapters');
+    await workspace.openFile('logo.png');
+    expect(workspace.openTabs()).toEqual(['main.typ']);
+
+    api.readFile.mockImplementation((_projectId: string, name: string) => {
+      if (name === 'refs.bib') return of('@article{a,}');
+      if (name === 'data.bin') return throwError(() => ({ status: 415 }));
+      return of('');
+    });
+
+    await workspace.openFile('refs.bib');
+    expect(workspace.activeTab()).toBe('refs.bib');
+    expect(workspace.content()).toBe('@article{a,}');
+
+    await workspace.openFile('data.bin');
+    expect(workspace.editorError()).toContain('data.bin');
+    expect(workspace.editorError()).toContain('binary or non-UTF-8');
+  });
+
+  it('remaps tabs on folder rename and closes all tabs under a deleted folder', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    workspace.openTabs.set(['main.typ', 'chapters/intro.typ', 'chapters/sec/part.typ']);
+    workspace.activeTab.set('chapters/intro.typ');
+
+    workspace.onFileRenamed({ oldName: 'chapters', newName: 'sections' });
+
+    expect(workspace.openTabs()).toEqual([
+      'main.typ',
+      'sections/intro.typ',
+      'sections/sec/part.typ',
+    ]);
+    expect(workspace.activeTab()).toBe('sections/intro.typ');
+
+    await workspace.onFileDeleted('sections');
+
+    expect(workspace.openTabs()).toEqual(['main.typ']);
+    expect(workspace.activeTab()).toBe('main.typ');
+  });
+
+  it('opens subfolder file and sets cursor target when clicking a diagnostic', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    workspace.files.set([
+      { name: 'main.typ', kind: 'typ', size: 10 },
+      { name: 'chapters/intro.typ', kind: 'typ', size: 25 },
+    ]);
+    api.readFile.mockReturnValueOnce(of('line1\nline2\nline3'));
+    workspace.diagnostics.set([
+      {
+        severity: 'error',
+        file: 'chapters/intro.typ',
+        line: 3,
+        column: 5,
+        message: 'syntax error',
+      },
+    ]);
+    await harness.fixture.whenStable();
+
+    const item = host().querySelector('app-diagnostics-panel .diagnostic') as HTMLButtonElement;
+    item.click();
+    await harness.fixture.whenStable();
+
+    expect(workspace.activeTab()).toBe('chapters/intro.typ');
+    expect(workspace.cursorTarget()).toEqual(
+      expect.objectContaining({ line: 3, column: 5 }),
+    );
   });
 });

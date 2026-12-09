@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{ensure_project, validate_id};
 use crate::error::ApiError;
-use crate::files::{FileEntry, FileError, FileKind, FileStore};
+use crate::files::{FileEntry, FileError, FileKind, FileStore, kind_for};
 use crate::state::{AppState, blocking};
 
 impl From<FileError> for ApiError {
@@ -35,11 +35,15 @@ pub(crate) fn router(state: AppState) -> Router {
             get(list_files).post(create_file),
         )
         .route(
+            "/api/projects/{id}/folders",
+            post(create_folder),
+        )
+        .route(
             "/api/projects/{id}/files/upload",
             post(upload_file).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
         )
         .route(
-            "/api/projects/{id}/files/{name}",
+            "/api/projects/{id}/files/item/{*path}",
             get(read_file)
                 .put(write_file)
                 .patch(rename_file)
@@ -55,14 +59,20 @@ struct FileDto {
     size: u64,
 }
 
+fn kind_str(kind: FileKind) -> &'static str {
+    match kind {
+        FileKind::Folder => "folder",
+        FileKind::Typst => "typ",
+        FileKind::Image => "image",
+        FileKind::File => "file",
+    }
+}
+
 impl From<&FileEntry> for FileDto {
     fn from(entry: &FileEntry) -> Self {
         Self {
             name: entry.name.clone(),
-            kind: match entry.kind {
-                FileKind::Typst => "typ",
-                FileKind::Image => "image",
-            },
+            kind: kind_str(entry.kind),
             size: entry.size,
         }
     }
@@ -103,7 +113,29 @@ async fn create_file(
 ) -> Result<(StatusCode, Json<FileDto>), ApiError> {
     let store = store_for(&state, &project_id).await?;
     let name = blocking(move || -> Result<String, ApiError> {
-        store.create_empty_typ(&payload.name)?;
+        store.create_empty_file(&payload.name)?;
+        Ok(payload.name)
+    })
+    .await?;
+    let kind = kind_str(kind_for(&name));
+    Ok((
+        StatusCode::CREATED,
+        Json(FileDto {
+            name,
+            kind,
+            size: 0,
+        }),
+    ))
+}
+
+async fn create_folder(
+    State(state): State<AppState>,
+    Path(project_id): Path<String>,
+    Json(payload): Json<CreateRequest>,
+) -> Result<(StatusCode, Json<FileDto>), ApiError> {
+    let store = store_for(&state, &project_id).await?;
+    let name = blocking(move || -> Result<String, ApiError> {
+        store.create_folder(&payload.name)?;
         Ok(payload.name)
     })
     .await?;
@@ -111,7 +143,7 @@ async fn create_file(
         StatusCode::CREATED,
         Json(FileDto {
             name,
-            kind: "typ",
+            kind: "folder",
             size: 0,
         }),
     ))
@@ -119,16 +151,21 @@ async fn create_file(
 
 async fn read_file(
     State(state): State<AppState>,
-    Path((project_id, name)): Path<(String, String)>,
+    Path((project_id, path)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
     let store = store_for(&state, &project_id).await?;
     let bytes = blocking(move || -> Result<Vec<u8>, ApiError> {
-        Ok(store.read(&name)?)
+        Ok(store.read(&path)?)
     })
     .await?;
+    let content_type = if std::str::from_utf8(&bytes).is_ok() {
+        "text/plain; charset=utf-8"
+    } else {
+        "application/octet-stream"
+    };
     Ok((
         StatusCode::OK,
-        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        [(header::CONTENT_TYPE, content_type)],
         Body::from(bytes),
     )
         .into_response())
@@ -136,12 +173,12 @@ async fn read_file(
 
 async fn write_file(
     State(state): State<AppState>,
-    Path((project_id, name)): Path<(String, String)>,
+    Path((project_id, path)): Path<(String, String)>,
     text: String,
 ) -> Result<StatusCode, ApiError> {
     let store = store_for(&state, &project_id).await?;
     blocking(move || -> Result<(), ApiError> {
-        store.write_text(&name, &text)?;
+        store.write_text(&path, &text)?;
         Ok(())
     })
     .await?;
@@ -156,12 +193,12 @@ struct RenameRequest {
 
 async fn rename_file(
     State(state): State<AppState>,
-    Path((project_id, name)): Path<(String, String)>,
+    Path((project_id, path)): Path<(String, String)>,
     Json(payload): Json<RenameRequest>,
 ) -> Result<StatusCode, ApiError> {
     let store = store_for(&state, &project_id).await?;
     blocking(move || -> Result<(), ApiError> {
-        store.rename(&name, &payload.new_name)?;
+        store.rename(&path, &payload.new_name)?;
         Ok(())
     })
     .await?;
@@ -170,11 +207,11 @@ async fn rename_file(
 
 async fn delete_file(
     State(state): State<AppState>,
-    Path((project_id, name)): Path<(String, String)>,
+    Path((project_id, path)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let store = store_for(&state, &project_id).await?;
     blocking(move || -> Result<(), ApiError> {
-        store.delete(&name)?;
+        store.delete(&path)?;
         Ok(())
     })
     .await?;
@@ -191,49 +228,72 @@ async fn upload_file(
         .await
         .map_err(|_| ApiError {
             status: StatusCode::PAYLOAD_TOO_LARGE,
-            message: "upload muito grande".into(),
+            message: "upload too large".into(),
         })?;
     let request = Request::from_parts(parts, Body::from(body));
     let mut multipart = Multipart::from_request(request, &state)
         .await
         .map_err(|_| ApiError::bad_request("invalid multipart"))?;
 
+    let mut folder: Option<String> = None;
+    let mut uploaded: Option<(String, Vec<u8>)> = None;
+
     while let Some(field) = multipart
         .next_field()
         .await
         .map_err(|_| ApiError::bad_request("invalid multipart"))?
     {
-        if field.name() != Some("file") {
-            continue;
+        match field.name() {
+            Some("folder") => {
+                let text = field
+                    .text()
+                    .await
+                    .map_err(|_| ApiError::bad_request("invalid multipart"))?;
+                if !text.trim().is_empty() {
+                    folder = Some(text);
+                }
+            }
+            Some("file") => {
+                let Some(filename) = field.file_name().map(str::to_owned) else {
+                    return Err(ApiError::bad_request("missing file name"));
+                };
+                if filename.is_empty() {
+                    return Err(ApiError::bad_request("empty file name"));
+                }
+                let bytes = field
+                    .bytes()
+                    .await
+                    .map_err(|_| ApiError::bad_request("invalid multipart"))?;
+                uploaded = Some((filename, bytes.to_vec()));
+            }
+            _ => {}
         }
-        let Some(filename) = field.file_name().map(str::to_owned) else {
-            return Err(ApiError::bad_request("missing file name"));
-        };
-        if filename.is_empty() {
-            return Err(ApiError::bad_request("empty file name"));
-        }
-        let bytes = field
-            .bytes()
-            .await
-            .map_err(|_| ApiError::bad_request("invalid multipart"))?;
-        let size = bytes.len() as u64;
-        let stored_name = filename.clone();
-        let store = store_for(&state, &project_id).await?;
-        blocking(move || -> Result<(), ApiError> {
-            store.write_bytes(&stored_name, &bytes)?;
-            Ok(())
-        })
-        .await?;
-        return Ok((
-            StatusCode::CREATED,
-            Json(FileDto {
-                name: filename,
-                kind: "image",
-                size,
-            }),
-        ));
     }
-    Err(ApiError::bad_request("missing file field"))
+
+    let Some((filename, bytes)) = uploaded else {
+        return Err(ApiError::bad_request("missing file field"));
+    };
+    let stored_name = match folder {
+        Some(dir) => format!("{}/{}", dir.trim_end_matches('/'), filename),
+        None => filename,
+    };
+    let size = bytes.len() as u64;
+    let kind = kind_str(kind_for(&stored_name));
+    let path_for_store = stored_name.clone();
+    let store = store_for(&state, &project_id).await?;
+    blocking(move || -> Result<(), ApiError> {
+        store.write_bytes(&path_for_store, &bytes)?;
+        Ok(())
+    })
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(FileDto {
+            name: stored_name,
+            kind,
+            size,
+        }),
+    ))
 }
 
 #[cfg(test)]

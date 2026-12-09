@@ -1,32 +1,11 @@
 <ng-container *transloco="let t">
   <div class="file-ops">
-    <div class="file-ops__actions">
-      <p-button
-        type="button"
-        [label]="t('files.newFile')"
-        size="small"
-        data-action="new-file"
-        [disabled]="!projectId() || busy()"
-        (onClick)="openCreate()"
-      />
-      <p-button
-        type="button"
-        [label]="t('files.addImage')"
-        size="small"
-        severity="secondary"
-        data-action="upload-image"
-        [disabled]="!projectId() || busy()"
-        (onClick)="triggerImagePicker()"
-      />
-    </div>
-
     <input
-      #imageInput
+      #fileInput
       type="file"
       class="file-ops__input"
-      accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
-      [attr.aria-label]="t('files.selectImageAria')"
-      (change)="onImageSelected($event)"
+      [attr.aria-label]="t('files.selectFileAria')"
+      (change)="onFileSelected($event)"
     />
 
     @if (operationError(); as err) {
@@ -40,7 +19,6 @@
     [label]="t('dialogs.createFile.label')"
     [confirmLabel]="t('common.create')"
     [placeholder]="t('dialogs.createFile.placeholder')"
-    [requireTyp]="true"
     [error]="dialogError()"
     [busy]="busy()"
     (submitted)="submitCreate($event)"
@@ -48,14 +26,25 @@
   />
 
   <app-file-name-dialog
+    [(visible)]="createFolderVisible"
+    [header]="t('dialogs.createFolder.header')"
+    [label]="t('dialogs.createFolder.label')"
+    [confirmLabel]="t('common.create')"
+    [placeholder]="t('dialogs.createFolder.placeholder')"
+    [error]="dialogError()"
+    [busy]="busy()"
+    (submitted)="submitCreateFolder($event)"
+    (cancelled)="cancelCreateFolder()"
+  />
+
+  <app-file-name-dialog
     [(visible)]="renameVisible"
     [header]="t('dialogs.renameFile.header')"
     [label]="t('dialogs.renameFile.label')"
     [confirmLabel]="t('common.rename')"
-    [placeholder]="renameTarget()?.name ?? t('dialogs.renameFile.placeholder')"
-    [initialName]="renameTarget()?.name ?? ''"
-    [requireTyp]="renameTarget()?.kind === 'typ'"
-    [disallowedSameAs]="renameTarget()?.name ?? null"
+    [placeholder]="renameInitialName() || t('dialogs.renameFile.placeholder')"
+    [initialName]="renameInitialName()"
+    [disallowedSameAs]="renameInitialName() || null"
     [notice]="renameNotice"
     [error]="dialogError()"
     [busy]="busy()"
@@ -66,6 +55,7 @@
   <app-file-delete-dialog
     [(visible)]="deleteVisible"
     [fileName]="deleteTarget()?.name ?? ''"
+    [isFolder]="deleteTarget()?.kind === 'folder'"
     [error]="dialogError()"
     [busy]="busy()"
     (confirmed)="confirmDelete()"

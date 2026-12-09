@@ -13,9 +13,10 @@ describe('FileOperations', () => {
   let fixture: ComponentFixture<FileOperations>;
   let api: {
     createFile: ReturnType<typeof vi.fn>;
+    createFolder: ReturnType<typeof vi.fn>;
     renameFile: ReturnType<typeof vi.fn>;
     deleteFile: ReturnType<typeof vi.fn>;
-    uploadImage: ReturnType<typeof vi.fn>;
+    uploadFile: ReturnType<typeof vi.fn>;
   };
 
   const initialFiles: ProjectFile[] = [
@@ -28,10 +29,13 @@ describe('FileOperations', () => {
       createFile: vi.fn((_projectId: string, name: string) =>
         of({ name, kind: 'typ', size: 0 } satisfies ProjectFile),
       ),
+      createFolder: vi.fn((_projectId: string, path: string) =>
+        of({ name: path, kind: 'folder', size: 0 } satisfies ProjectFile),
+      ),
       renameFile: vi.fn(() => of(undefined)),
       deleteFile: vi.fn(() => of(undefined)),
-      uploadImage: vi.fn((_projectId: string, file: File) =>
-        of({ name: file.name, kind: 'image', size: file.size } satisfies ProjectFile),
+      uploadFile: vi.fn((_projectId: string, file: File) =>
+        of({ name: file.name, kind: 'file', size: file.size } satisfies ProjectFile),
       ),
     };
 
@@ -116,21 +120,22 @@ describe('FileOperations', () => {
     expect(component.deleteVisible()).toBe(false);
   });
 
-  it('uploads PNG/JPG/SVG images via ApiService.uploadImage and rejects unsupported types', () => {
+  it('uploads files of any extension via ApiService.uploadFile', () => {
     const uploaded: ProjectFile[] = [];
-    component.imageUploaded.subscribe((file) => uploaded.push(file));
+    component.fileUploaded.subscribe((file) => uploaded.push(file));
 
-    const badFile = new File(['abc'], 'notes.txt', { type: 'text/plain' });
-    component.uploadImageFile(badFile);
-    expect(api.uploadImage).not.toHaveBeenCalled();
-    expect(component.operationError()).toContain('PNG, JPG or SVG');
+    const bibFile = new File(['@article{}'], 'refs.bib', { type: 'text/plain' });
+    component.uploadSelectedFile(bibFile);
+    expect(api.uploadFile).toHaveBeenCalledWith('p1', bibFile, undefined);
+    expect(uploaded).toEqual([{ name: 'refs.bib', kind: 'file', size: 10 }]);
 
-    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'figura.png', {
-      type: 'image/png',
-    });
-    component.uploadImageFile(pngFile);
+    component.openCreateFolder('chapters');
+    component.submitCreateFolder('drafts');
+    expect(api.createFolder).toHaveBeenCalledWith('p1', 'chapters/drafts');
 
-    expect(api.uploadImage).toHaveBeenCalledWith('p1', pngFile);
-    expect(uploaded).toEqual([{ name: 'figura.png', kind: 'image', size: 4 }]);
+    fixture.componentRef.setInput('selectedFolder', 'chapters');
+    component.openCreateFolder('');
+    component.submitCreateFolder('appendix');
+    expect(api.createFolder).toHaveBeenCalledWith('p1', 'appendix');
   });
 });

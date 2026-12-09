@@ -1,5 +1,45 @@
 <aside class="panel" *transloco="let t" [attr.aria-label]="t('files.ariaLabel')">
-  <h2 class="panel__title">{{ t('files.title') }}</h2>
+  <div class="panel__header">
+    <h2 class="panel__title">{{ t('files.title') }}</h2>
+    <div class="panel__header-actions">
+      <p-button
+        type="button"
+        icon="pi pi-file-plus"
+        [text]="true"
+        [rounded]="true"
+        size="small"
+        [ariaLabel]="t('files.newFile')"
+        [title]="t('files.newFile')"
+        data-action="new-file"
+        [disabled]="actionsDisabled()"
+        (onClick)="createFileRequested.emit()"
+      />
+      <p-button
+        type="button"
+        icon="pi pi-folder-plus"
+        [text]="true"
+        [rounded]="true"
+        size="small"
+        [ariaLabel]="t('files.newFolder')"
+        [title]="t('files.newFolder')"
+        data-action="new-folder"
+        [disabled]="actionsDisabled()"
+        (onClick)="createFolderRequested.emit()"
+      />
+      <p-button
+        type="button"
+        icon="pi pi-upload"
+        [text]="true"
+        [rounded]="true"
+        size="small"
+        [ariaLabel]="t('files.uploadFile')"
+        [title]="t('files.uploadFile')"
+        data-action="upload-file"
+        [disabled]="actionsDisabled()"
+        (onClick)="uploadFileRequested.emit()"
+      />
+    </div>
+  </div>
 
   <ng-content />
 
@@ -11,49 +51,73 @@
     <p class="panel__status">{{ t('files.loading') }}</p>
   } @else {
     <ul class="panel__list">
-      @for (file of files(); track file.name) {
-        <li class="panel__item">
-          @if (file.kind === 'typ') {
+      @for (node of visibleNodes(); track node.path) {
+        <li class="panel__item" [style.padding-left.rem]="node.depth * 0.85">
+          @if (node.kind === 'folder') {
+            <button
+              type="button"
+              class="file-button folder-button"
+              [class.folder-button--selected]="node.path === selectedFolder()"
+              [attr.aria-expanded]="isExpanded(node.path)"
+              (click)="toggleFolder(node.path)"
+            >
+              <span class="folder-button__label">
+                <i
+                  class="folder-chevron pi"
+                  [class.pi-chevron-down]="isExpanded(node.path)"
+                  [class.pi-chevron-right]="!isExpanded(node.path)"
+                  aria-hidden="true"
+                ></i>
+                <i
+                  class="file-icon pi"
+                  [class.pi-folder-open]="isExpanded(node.path)"
+                  [class.pi-folder]="!isExpanded(node.path)"
+                  aria-hidden="true"
+                ></i>
+                <span class="file-button__name">{{ node.name }}</span>
+              </span>
+            </button>
+          } @else if (node.kind === 'image') {
+            <span class="file-static" [title]="t('files.imageTitle')">
+              <span class="file-button__label">
+                <i class="file-icon pi pi-image" aria-hidden="true"></i>
+                <span class="file-button__name">{{ node.name }}</span>
+              </span>
+              <span class="file-badge">{{ t('files.imageBadge') }}</span>
+            </span>
+          } @else {
             <button
               type="button"
               class="file-button"
-              [class.file-button--active]="file.name === activeFile()"
-              [attr.aria-current]="file.name === activeFile() ? 'true' : null"
-              (click)="selectFile(file)"
+              [class.file-button--active]="node.path === activeFile()"
+              [attr.aria-current]="node.path === activeFile() ? 'true' : null"
+              (click)="selectFile(node.file)"
             >
-              <span class="file-button__name">{{ file.name }}</span>
-              @if (file.name === 'main.typ') {
+              <span class="file-button__label">
+                <i
+                  class="file-icon pi"
+                  [class.pi-file-edit]="node.kind === 'typ'"
+                  [class.pi-file]="node.kind !== 'typ'"
+                  aria-hidden="true"
+                ></i>
+                <span class="file-button__name">{{ node.name }}</span>
+              </span>
+              @if (node.path === 'main.typ') {
                 <span class="file-badge">{{ t('files.mainBadge') }}</span>
               }
             </button>
-          } @else {
-            <span class="file-static" [title]="t('files.imageTitle')">
-              <span class="file-button__name">{{ file.name }}</span>
-              <span class="file-badge">{{ t('files.imageBadge') }}</span>
-            </span>
           }
 
-          @if (file.name !== 'main.typ') {
-            <span class="file-actions">
-              <button
-                type="button"
-                class="file-action file-action--rename"
-                [attr.aria-label]="t('files.renameAria', { name: file.name })"
-                [title]="t('common.rename')"
-                (click)="requestRename(file)"
-              >
-                ✎
-              </button>
-              <button
-                type="button"
-                class="file-action file-action--delete"
-                [attr.aria-label]="t('files.deleteAria', { name: file.name })"
-                [title]="t('common.delete')"
-                (click)="requestDelete(file)"
-              >
-                ×
-              </button>
-            </span>
+          @if (node.path !== 'main.typ') {
+            <p-button
+              class="file-menu-trigger"
+              icon="pi pi-ellipsis-v"
+              [text]="true"
+              [rounded]="true"
+              size="small"
+              [ariaLabel]="t('files.actionsAria', { name: node.name })"
+              (onClick)="openMenu($event, node)"
+            />
           }
         </li>
       } @empty {
@@ -61,4 +125,6 @@
       }
     </ul>
   }
+
+  <p-menu #menu [model]="menuItems()" [popup]="true" appendTo="body" />
 </aside>

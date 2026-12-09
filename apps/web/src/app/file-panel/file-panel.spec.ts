@@ -56,24 +56,85 @@ describe('FilePanel', () => {
     expect(selected).toEqual(['capitulo.typ']);
   });
 
-  it('exposes rename and delete actions for non-main files only', () => {
+  it('exposes rename and delete actions via popup menu for non-main files only', async () => {
     const host = fixture.nativeElement as HTMLElement;
     const renamed: ProjectFile[] = [];
     const deleted: ProjectFile[] = [];
     component.renameRequested.subscribe((f) => renamed.push(f));
     component.deleteRequested.subscribe((f) => deleted.push(f));
 
-    expect(host.querySelector('[aria-label="Rename main.typ"]')).toBeNull();
-    expect(host.querySelector('[aria-label="Delete main.typ"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Actions for main.typ"]')).toBeNull();
 
-    const renameCap = host.querySelector(
-      '[aria-label="Rename capitulo.typ"]',
-    ) as HTMLButtonElement;
-    const deleteLogo = host.querySelector('[aria-label="Delete logo.png"]') as HTMLButtonElement;
-    renameCap.click();
-    deleteLogo.click();
+    const triggerCap = host.querySelector('button[aria-label="Actions for capitulo.typ"]') as HTMLButtonElement;
+    triggerCap.click();
+    await fixture.whenStable();
+
+    const renameItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find((el) =>
+      el.textContent?.includes('Rename'),
+    ) as HTMLElement;
+    renameItem.click();
+    await fixture.whenStable();
+
+    const triggerLogo = host.querySelector('button[aria-label="Actions for logo.png"]') as HTMLButtonElement;
+    triggerLogo.click();
+    await fixture.whenStable();
+
+    const deleteItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find((el) =>
+      el.textContent?.includes('Delete'),
+    ) as HTMLElement;
+    deleteItem.click();
+    await fixture.whenStable();
 
     expect(renamed).toEqual([files[0]]);
     expect(deleted).toEqual([files[1]]);
+  });
+
+  it('renders nested and empty folders with expand/collapse and folder actions', async () => {
+    const nestedFiles: ProjectFile[] = [
+      { name: 'chapters', kind: 'folder', size: 0 },
+      { name: 'chapters/intro.typ', kind: 'typ', size: 10 },
+      { name: 'empty-dir', kind: 'folder', size: 0 },
+      { name: 'main.typ', kind: 'typ', size: 24 },
+      { name: 'notes.md', kind: 'file', size: 5 },
+    ];
+    fixture.componentRef.setInput('files', nestedFiles);
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('chapters');
+    expect(host.textContent).toContain('empty-dir');
+    expect(host.textContent).toContain('notes.md');
+    expect(host.textContent).not.toContain('intro.typ');
+
+    const folderActionsTrigger = host.querySelector(
+      'button[aria-label="Actions for chapters"]',
+    ) as HTMLButtonElement;
+    const createdIn: string[] = [];
+    component.createFileInFolder.subscribe((dir) => createdIn.push(dir));
+    folderActionsTrigger.click();
+    await fixture.whenStable();
+
+    const newFileItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find((el) =>
+      el.textContent?.includes('New file'),
+    ) as HTMLElement;
+    newFileItem.click();
+    await fixture.whenStable();
+    expect(createdIn).toEqual(['chapters']);
+
+    const chaptersBtn = Array.from(host.querySelectorAll('button.folder-button')).find((el) =>
+      el.textContent?.includes('chapters'),
+    ) as HTMLButtonElement;
+    chaptersBtn.click();
+    await fixture.whenStable();
+
+    expect(host.textContent).toContain('intro.typ');
+
+    const selected: string[] = [];
+    component.fileSelected.subscribe((name) => selected.push(name));
+    const notesBtn = Array.from(host.querySelectorAll('button.file-button')).find((el) =>
+      el.textContent?.includes('notes.md'),
+    ) as HTMLButtonElement;
+    notesBtn.click();
+    expect(selected).toEqual(['notes.md']);
   });
 });

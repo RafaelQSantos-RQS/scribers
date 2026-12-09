@@ -54,4 +54,23 @@ describe('EditorTabs', () => {
     (labels[0] as HTMLButtonElement).click();
     expect(selected).toEqual(['main.typ']);
   });
+
+  it('displays base name on the tab and full relative path in title', async () => {
+    fixture.componentRef.setInput('tabs', ['main.typ', 'chapters/intro.typ', 'appendix/intro.typ']);
+    fixture.componentRef.setInput('activeTab', 'chapters/intro.typ');
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const labels = Array.from(host.querySelectorAll('.tab__label')) as HTMLButtonElement[];
+    expect(labels.map((el) => el.textContent?.trim())).toEqual([
+      'main.typ',
+      'intro.typ',
+      'intro.typ',
+    ]);
+    expect(labels.map((el) => el.title)).toEqual([
+      'main.typ',
+      'chapters/intro.typ',
+      'appendix/intro.typ',
+    ]);
+  });
 });

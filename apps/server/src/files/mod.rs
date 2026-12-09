@@ -9,15 +9,17 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use error::FileError;
 pub(crate) use name::validate_project_id;
-pub(crate) use name::{kind_for, validate_name};
+pub(crate) use name::{kind_for, validate_relative_path};
 
 const MAIN: &str = "main.typ";
 const INITIAL_MAIN: &str = "= Novo documento\n\nComece a escrever aqui.\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileKind {
+    Folder,
     Typst,
     Image,
+    File,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,24 +63,7 @@ impl FileStore {
 
     pub(crate) fn list(&self) -> Result<Vec<FileEntry>, FileError> {
         let mut entries = Vec::new();
-        for entry in fs::read_dir(&self.root)? {
-            let entry = entry?;
-            // file_type() does not follow symlinks, so links are skipped.
-            if !entry.file_type()?.is_file() {
-                continue;
-            }
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            let Some(kind) = kind_for(&name) else {
-                continue;
-            };
-            entries.push(FileEntry {
-                name,
-                kind,
-                size: entry.metadata()?.len(),
-            });
-        }
+        collect_entries(&self.root, "", &mut entries)?;
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(entries)
     }
@@ -99,16 +84,37 @@ impl FileStore {
         self.write(name, bytes)
     }
 
-    pub(crate) fn create_empty_typ(&self, name: &str) -> Result<(), FileError> {
-        let path = self.path_for(name)?;
-        if kind_for(name) != Some(FileKind::Typst) {
-            return Err(FileError::UnsupportedExtension);
-        }
-        if name == MAIN {
+    pub(crate) fn create_empty_file(&self, path: &str) -> Result<(), FileError> {
+        let full = self.path_for(path)?;
+        if path == MAIN {
             return Err(FileError::Reserved);
         }
-        regular_or_absent(&path)?;
-        OpenOptions::new().write(true).create_new(true).open(path)?;
+        match fs::symlink_metadata(&full) {
+            Ok(_) => return Err(FileError::AlreadyExists),
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => return Err(FileError::Io(err)),
+        }
+        if let Some(parent) = full.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        OpenOptions::new().write(true).create_new(true).open(full)?;
+        Ok(())
+    }
+
+    // Compatibility alias for routes/files.rs until T-42 updates the HTTP routes.
+    pub(crate) fn create_empty_typ(&self, name: &str) -> Result<(), FileError> {
+        self.create_empty_file(name)
+    }
+
+    #[allow(dead_code)] // Used by T-42 HTTP routes.
+    pub(crate) fn create_folder(&self, path: &str) -> Result<(), FileError> {
+        let full = self.path_for(path)?;
+        match fs::symlink_metadata(&full) {
+            Ok(_) => return Err(FileError::AlreadyExists),
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => return Err(FileError::Io(err)),
+        }
+        fs::create_dir_all(full)?;
         Ok(())
     }
 
@@ -118,39 +124,96 @@ impl FileStore {
         if old == MAIN || new == MAIN {
             return Err(FileError::Reserved);
         }
-        if !regular_or_absent(&from)? {
-            return Err(FileError::NotFound);
+        if new.starts_with(&format!("{old}/")) {
+            return Err(FileError::InvalidName);
         }
-        if regular_or_absent(&to)? {
-            return Err(FileError::AlreadyExists);
+        match fs::symlink_metadata(&from) {
+            Ok(meta) if meta.file_type().is_file() || meta.file_type().is_dir() => {}
+            Ok(_) => return Err(FileError::NotFound),
+            Err(err) if err.kind() == ErrorKind::NotFound => return Err(FileError::NotFound),
+            Err(err) => return Err(FileError::Io(err)),
+        }
+        match fs::symlink_metadata(&to) {
+            Ok(_) => return Err(FileError::AlreadyExists),
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => return Err(FileError::Io(err)),
+        }
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent)?;
         }
         fs::rename(from, to)?;
         Ok(())
     }
 
-    pub(crate) fn delete(&self, name: &str) -> Result<(), FileError> {
-        let path = self.path_for(name)?;
-        if name == MAIN {
+    pub(crate) fn delete(&self, path: &str) -> Result<(), FileError> {
+        let full = self.path_for(path)?;
+        if path == MAIN {
             return Err(FileError::Reserved);
         }
-        if !regular_or_absent(&path)? {
-            return Err(FileError::NotFound);
+        match fs::symlink_metadata(&full) {
+            Ok(meta) if meta.file_type().is_file() => fs::remove_file(full)?,
+            Ok(meta) if meta.file_type().is_dir() => fs::remove_dir_all(full)?,
+            Ok(_) => return Err(FileError::NotFound),
+            Err(err) if err.kind() == ErrorKind::NotFound => return Err(FileError::NotFound),
+            Err(err) => return Err(FileError::Io(err)),
         }
-        fs::remove_file(path)?;
         Ok(())
     }
 
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), FileError> {
         let path = self.path_for(name)?;
         regular_or_absent(&path)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         fs::write(path, bytes)?;
         Ok(())
     }
 
     fn path_for(&self, name: &str) -> Result<PathBuf, FileError> {
-        validate_name(name)?;
+        validate_relative_path(name)?;
         Ok(self.root.join(name))
     }
+}
+
+fn collect_entries(
+    dir: &Path,
+    prefix: &str,
+    entries: &mut Vec<FileEntry>,
+) -> Result<(), FileError> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        // file_type() does not follow symlinks, so links are skipped.
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let rel_path = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        if file_type.is_dir() {
+            let full_path = entry.path();
+            entries.push(FileEntry {
+                name: rel_path.clone(),
+                kind: FileKind::Folder,
+                size: 0,
+            });
+            collect_entries(&full_path, &rel_path, entries)?;
+        } else if file_type.is_file() {
+            let kind = kind_for(&rel_path);
+            entries.push(FileEntry {
+                name: rel_path,
+                kind,
+                size: entry.metadata()?.len(),
+            });
+        }
+    }
+    Ok(())
 }
 
 // Returns `false` if absent; errors if present but not a regular file.
