@@ -392,7 +392,7 @@ describe('Workspace', () => {
     titleBtn.click();
     await harness.fixture.whenStable();
     const pdfMenuItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find(
-      (el) => el.textContent?.includes('Download PDF'),
+      (el) => el.textContent?.includes('Export as PDF'),
     );
     expect(pdfMenuItem).toBeTruthy();
   });

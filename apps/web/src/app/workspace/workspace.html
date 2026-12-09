@@ -5,6 +5,7 @@
     </div>
     <div class="workspace__center">
       <button
+        #projectMenuBtn
         type="button"
         class="workspace__title-btn"
         (click)="openProjectMenu($event)"
@@ -12,7 +13,13 @@
         <span class="workspace__title">{{ projectName() || t('workspace.defaultProjectName') }}</span>
         <i class="pi pi-chevron-down workspace__title-chevron" aria-hidden="true"></i>
       </button>
-      <p-menu #projectMenu [model]="projectMenuItems()" [popup]="true" appendTo="body" />
+      <p-menu
+        #projectMenu
+        [model]="projectMenuItems()"
+        [popup]="true"
+        appendTo="body"
+        (onShow)="alignProjectMenu(projectMenuBtn)"
+      />
     </div>
     <div class="workspace__actions">
       <app-save-indicator />

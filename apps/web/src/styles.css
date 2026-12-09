@@ -85,3 +85,7 @@ body {
 .workspace__editor-splitter--collapsed > .p-splitter-gutter {
   pointer-events: none;
 }
+
+.p-menu .p-menu-item-link {
+  font-size: 0.8125rem;
+}

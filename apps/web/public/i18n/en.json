@@ -27,7 +27,7 @@
     "defaultProjectName": "Project",
     "compile": "Compile",
     "compiling": "Compiling…",
-    "downloadPdf": "Download PDF",
+    "downloadPdf": "Export as PDF",
     "errors": {
       "loadFiles": "Could not load files.",
       "openFile": "Could not open {{ name }}.",

@@ -238,6 +238,17 @@ export class Workspace {
     this.projectMenu().toggle(event);
   }
 
+  alignProjectMenu(trigger: HTMLElement): void {
+    const container = this.projectMenu().containerViewChild()?.nativeElement as
+      | HTMLElement
+      | undefined;
+    if (!container) return;
+    const btnRect = trigger.getBoundingClientRect();
+    const menuRect = container.getBoundingClientRect();
+    const left = Math.max(8, btnRect.right - menuRect.width);
+    container.style.left = `${left}px`;
+  }
+
   downloadPdf(): void {
     const url = this.pdfUrl();
     if (!url) return;
