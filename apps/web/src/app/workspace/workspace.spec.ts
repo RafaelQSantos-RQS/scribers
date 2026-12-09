@@ -1,0 +1,495 @@
+import { By } from '@angular/platform-browser';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
+import { of, Subject, throwError } from 'rxjs';
+import { vi } from 'vitest';
+
+import en from '../../../public/i18n/en.json';
+import { ApiService } from '../api';
+import { Editor } from '../editor/editor';
+import { FileOperations } from '../file-operations/file-operations';
+import { CompileResult } from '../models/compile-result';
+import { Diagnostic } from '../models/diagnostic';
+import { ProjectFile } from '../models/project-file';
+import { SaveStateService } from '../save-state';
+import { Workspace } from './workspace';
+
+describe('Workspace', () => {
+  let harness: RouterTestingHarness;
+  let filesContent: Record<string, string>;
+  let currentFiles: ProjectFile[];
+  let api: {
+    getProject: ReturnType<typeof vi.fn>;
+    listFiles: ReturnType<typeof vi.fn>;
+    readFile: ReturnType<typeof vi.fn>;
+    writeFile: ReturnType<typeof vi.fn>;
+    createFile: ReturnType<typeof vi.fn>;
+    renameFile: ReturnType<typeof vi.fn>;
+    deleteFile: ReturnType<typeof vi.fn>;
+    uploadImage: ReturnType<typeof vi.fn>;
+    compile: ReturnType<typeof vi.fn>;
+    previewUrl: ReturnType<typeof vi.fn>;
+    pdfUrl: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(async () => {
+    if (typeof Range !== 'undefined' && !Range.prototype.getClientRects) {
+      Range.prototype.getClientRects = (() => ({
+        length: 0,
+        item: () => null,
+        [Symbol.iterator]: function* () {},
+      })) as unknown as typeof Range.prototype.getClientRects;
+    }
+
+    filesContent = {
+      'main.typ': '= Principal',
+      'capitulo.typ': '= Capítulo 1',
+    };
+
+    currentFiles = [
+      { name: 'capitulo.typ', kind: 'typ', size: 12 },
+      { name: 'logo.png', kind: 'image', size: 80 },
+      { name: 'main.typ', kind: 'typ', size: 14 },
+    ];
+
+    api = {
+      getProject: vi.fn(() =>
+        of({ id: 'p1', name: 'Artigo', created_at: '', updated_at: '' }),
+      ),
+      listFiles: vi.fn(() => of([...currentFiles])),
+      readFile: vi.fn((_projectId: string, name: string) => of(filesContent[name] ?? '')),
+      writeFile: vi.fn((_projectId: string, name: string, content: string) => {
+        filesContent[name] = content;
+        return of(undefined);
+      }),
+      createFile: vi.fn((_projectId: string, name: string) => {
+        const created: ProjectFile = { name, kind: 'typ', size: 0 };
+        filesContent[name] = '';
+        currentFiles = [...currentFiles, created];
+        return of(created);
+      }),
+      renameFile: vi.fn((_projectId: string, oldName: string, newName: string) => {
+        filesContent[newName] = filesContent[oldName] ?? '';
+        delete filesContent[oldName];
+        currentFiles = currentFiles.map((f) =>
+          f.name === oldName ? { ...f, name: newName } : f,
+        );
+        return of(undefined);
+      }),
+      deleteFile: vi.fn((_projectId: string, name: string) => {
+        delete filesContent[name];
+        currentFiles = currentFiles.filter((f) => f.name !== name);
+        return of(undefined);
+      }),
+      uploadImage: vi.fn((_projectId: string, file: File) => {
+        const uploaded: ProjectFile = { name: file.name, kind: 'image', size: file.size };
+        currentFiles = [...currentFiles, uploaded];
+        return of(uploaded);
+      }),
+      compile: vi.fn(() =>
+        of<CompileResult>({ generation: 1, ok: true, pages: 1, diagnostics: [] }),
+      ),
+      previewUrl: vi.fn(
+        (projectId: string, page: number, generation: number) =>
+          `/api/projects/${projectId}/preview?page=${page}&generation=${generation}`,
+      ),
+      pdfUrl: vi.fn(
+        (projectId: string, generation: number) =>
+          `/api/projects/${projectId}/pdf?generation=${generation}`,
+      ),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { en },
+          translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+        }),
+      ],
+      providers: [
+        provideRouter([{ path: 'p/:id', component: Workspace }]),
+        { provide: ApiService, useValue: api },
+        provideTranslocoMessageformat(),
+      ],
+    });
+
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/p/p1', Workspace);
+    await harness.fixture.whenStable();
+  });
+
+  function host(): HTMLElement {
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  function fileButton(name: string): HTMLButtonElement {
+    const buttons = Array.from(host().querySelectorAll('app-file-panel .file-button'));
+    const match = buttons.find((el) => el.textContent?.includes(name));
+    if (!match) throw new Error(`File button not found: ${name}`);
+    return match as HTMLButtonElement;
+  }
+
+  function tabLabels(): string[] {
+    return Array.from(host().querySelectorAll('app-editor-tabs .tab__label')).map(
+      (el) => el.textContent?.trim() ?? '',
+    );
+  }
+
+  function editorText(): string {
+    return host().querySelector('app-editor .cm-content')?.textContent ?? '';
+  }
+
+  it('opens a project with main.typ as the only tab without a close button', () => {
+    expect(api.listFiles).toHaveBeenCalledWith('p1');
+    expect(api.readFile).toHaveBeenCalledWith('p1', 'main.typ');
+    expect(tabLabels()).toEqual(['main.typ']);
+    expect(host().querySelector('app-editor-tabs .tab__close')).toBeNull();
+    expect(editorText()).toContain('= Principal');
+  });
+
+  it('opens capitulo.typ in a second tab and reuses the existing tab on subsequent clicks', async () => {
+    fileButton('capitulo.typ').click();
+    await harness.fixture.whenStable();
+
+    expect(tabLabels()).toEqual(['main.typ', 'capitulo.typ']);
+    expect(editorText()).toContain('= Capítulo 1');
+
+    fileButton('main.typ').click();
+    await harness.fixture.whenStable();
+    expect(editorText()).toContain('= Principal');
+
+    fileButton('capitulo.typ').click();
+    await harness.fixture.whenStable();
+    expect(tabLabels()).toEqual(['main.typ', 'capitulo.typ']);
+    expect(editorText()).toContain('= Capítulo 1');
+  });
+
+  it('flushes edited content before switching back to main.typ', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const saveState = TestBed.inject(SaveStateService);
+    const flushSpy = vi.spyOn(saveState, 'flush');
+
+    const callOrder: string[] = [];
+    api.writeFile.mockImplementation((_projectId: string, name: string, content: string) => {
+      callOrder.push(`write:${name}`);
+      filesContent[name] = content;
+      return of(undefined);
+    });
+    api.readFile.mockImplementation((_projectId: string, name: string) => {
+      callOrder.push(`read:${name}`);
+      return of(filesContent[name] ?? '');
+    });
+
+    fileButton('capitulo.typ').click();
+    await harness.fixture.whenStable();
+    callOrder.length = 0;
+
+    workspace.onContentChange('= Capítulo editado');
+    const mainTab = host().querySelectorAll('app-editor-tabs .tab__label')[0] as HTMLButtonElement;
+    mainTab.click();
+    await harness.fixture.whenStable();
+
+    expect(flushSpy).toHaveBeenCalled();
+    expect(callOrder).toEqual(['write:capitulo.typ', 'read:main.typ']);
+    expect(filesContent['capitulo.typ']).toBe('= Capítulo editado');
+    expect(editorText()).toContain('= Principal');
+  });
+
+  it('closes capitulo.typ tab and keeps main.typ open', async () => {
+    fileButton('capitulo.typ').click();
+    await harness.fixture.whenStable();
+    expect(tabLabels()).toEqual(['main.typ', 'capitulo.typ']);
+
+    const closeBtn = host().querySelector('app-editor-tabs .tab__close') as HTMLButtonElement;
+    closeBtn.click();
+    await harness.fixture.whenStable();
+
+    expect(tabLabels()).toEqual(['main.typ']);
+    expect(host().querySelector('app-editor-tabs .tab__close')).toBeNull();
+    expect(editorText()).toContain('= Principal');
+  });
+
+  it('does not switch tabs and keeps edited content when flush fails', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+
+    fileButton('capitulo.typ').click();
+    await harness.fixture.whenStable();
+
+    api.writeFile.mockReturnValueOnce(throwError(() => new Error('network error')));
+    workspace.onContentChange('= Rascunho não salvo');
+
+    const mainTab = host().querySelectorAll('app-editor-tabs .tab__label')[0] as HTMLButtonElement;
+    mainTab.click();
+    await harness.fixture.whenStable();
+
+    expect(workspace.activeTab()).toBe('capitulo.typ');
+    expect(workspace.content()).toBe('= Rascunho não salvo');
+    expect(host().querySelector('app-save-indicator')?.textContent).toContain('Not saved');
+  });
+
+  it('creates cap2.typ, renames it to capitulo2.typ, uploads an image, and deletes with confirmation/cancel', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const fileOps = harness.routeDebugElement?.query(By.directive(FileOperations))
+      .componentInstance as FileOperations;
+
+    // 1. Create cap2.typ -> appears in list and opens in a tab
+    fileOps.openCreate();
+    fileOps.submitCreate('cap2.typ');
+    await harness.fixture.whenStable();
+
+    expect(api.createFile).toHaveBeenCalledWith('p1', 'cap2.typ');
+    expect(host().querySelector('app-file-panel')?.textContent).toContain('cap2.typ');
+    expect(tabLabels()).toEqual(['main.typ', 'cap2.typ']);
+    expect(workspace.activeTab()).toBe('cap2.typ');
+
+    // 2. Rename cap2.typ -> capitulo2.typ -> updates list and open tab
+    const renameBtn = host().querySelector(
+      '[aria-label="Rename cap2.typ"]',
+    ) as HTMLButtonElement;
+    renameBtn.click();
+    await harness.fixture.whenStable();
+    expect(fileOps.renameVisible()).toBe(true);
+    expect(host().textContent).toContain(
+      'references to this file in other .typ files are not rewritten',
+    );
+
+    fileOps.submitRename('capitulo2.typ');
+    await harness.fixture.whenStable();
+
+    expect(api.renameFile).toHaveBeenCalledWith('p1', 'cap2.typ', 'capitulo2.typ');
+    expect(host().querySelector('app-file-panel')?.textContent).toContain('capitulo2.typ');
+    expect(host().querySelector('app-file-panel')?.textContent).not.toContain('cap2.typ');
+    expect(tabLabels()).toEqual(['main.typ', 'capitulo2.typ']);
+    expect(workspace.activeTab()).toBe('capitulo2.typ');
+
+    // 3. Upload image -> refreshes file list
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'diagrama.png', {
+      type: 'image/png',
+    });
+    fileOps.uploadImageFile(pngFile);
+    await harness.fixture.whenStable();
+
+    expect(api.uploadImage).toHaveBeenCalledWith('p1', pngFile);
+    expect(host().querySelector('app-file-panel')?.textContent).toContain('diagrama.png');
+
+    // 4. Delete open file -> cancel keeps it; confirm deletes and closes its tab
+    const deleteBtn = host().querySelector(
+      '[aria-label="Delete capitulo2.typ"]',
+    ) as HTMLButtonElement;
+    deleteBtn.click();
+    await harness.fixture.whenStable();
+    expect(fileOps.deleteVisible()).toBe(true);
+    expect(host().textContent).toContain('capitulo2.typ');
+
+    fileOps.cancelDelete();
+    await harness.fixture.whenStable();
+    expect(api.deleteFile).not.toHaveBeenCalled();
+    expect(tabLabels()).toEqual(['main.typ', 'capitulo2.typ']);
+
+    deleteBtn.click();
+    await harness.fixture.whenStable();
+    fileOps.confirmDelete();
+    await harness.fixture.whenStable();
+
+    expect(api.deleteFile).toHaveBeenCalledWith('p1', 'capitulo2.typ');
+    expect(host().querySelector('app-file-panel')?.textContent).not.toContain('capitulo2.typ');
+    expect(tabLabels()).toEqual(['main.typ']);
+    expect(workspace.activeTab()).toBe('main.typ');
+  });
+
+  it('opens diagnostics panel when diagnostics exist, navigates to file and line/column on click, and closes when cleared', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const editor = harness.routeDebugElement?.query(By.directive(Editor))
+      .componentInstance as Editor;
+    const saveState = TestBed.inject(SaveStateService);
+    const flushSpy = vi.spyOn(saveState, 'flush');
+
+    filesContent['capitulo.typ'] = '= Capítulo 1\nLinha dois\nLinha três erro';
+
+    expect(host().querySelector('app-diagnostics-panel .diagnostics')).toBeNull();
+
+    const diagnostics: Diagnostic[] = [
+      {
+        severity: 'error',
+        file: 'capitulo.typ',
+        line: 3,
+        column: 7,
+        message: 'unexpected token',
+      },
+      {
+        severity: 'warning',
+        file: 'main.typ',
+        line: 1,
+        column: 3,
+        message: 'heading warning',
+      },
+    ];
+    workspace.diagnostics.set(diagnostics);
+    await harness.fixture.whenStable();
+
+    expect(host().querySelector('app-diagnostics-panel .diagnostics')).not.toBeNull();
+
+    workspace.onContentChange('= Principal editado');
+    const items = host().querySelectorAll('app-diagnostics-panel .diagnostic');
+    (items[0] as HTMLButtonElement).click();
+    await harness.fixture.whenStable();
+
+    expect(flushSpy).toHaveBeenCalled();
+    expect(workspace.activeTab()).toBe('capitulo.typ');
+    expect(tabLabels()).toEqual(['main.typ', 'capitulo.typ']);
+    expect(editor.cursorPosition()).toEqual({ line: 3, column: 7 });
+
+    workspace.diagnostics.set([]);
+    await harness.fixture.whenStable();
+    expect(host().querySelector('app-diagnostics-panel .diagnostics')).toBeNull();
+  });
+
+  it('compiles after the autosave and updates preview, diagnostics and PDF link', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const saveState = TestBed.inject(SaveStateService);
+    api.compile.mockReturnValue(
+      of<CompileResult>({
+        generation: 2,
+        ok: true,
+        pages: 2,
+        diagnostics: [],
+      }),
+    );
+
+    workspace.onContentChange('= Olá, Typst');
+    await saveState.flush();
+    await harness.fixture.whenStable();
+
+    expect(api.writeFile).toHaveBeenCalledWith('p1', 'main.typ', '= Olá, Typst');
+    expect(api.compile).toHaveBeenCalledWith('p1');
+    expect(workspace.generation()).toBe(2);
+    expect(workspace.pdfUrl()).toBe('/api/projects/p1/pdf?generation=2');
+    expect(host().querySelectorAll('app-preview-panel .preview__page').length).toBe(2);
+    const pdfLink = host().querySelector('.workspace__pdf') as HTMLAnchorElement;
+    expect(pdfLink.getAttribute('href')).toBe('/api/projects/p1/pdf?generation=2');
+  });
+
+  it('saves and compiles exactly once per Ctrl/⌘+S', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+
+    workspace.onContentChange('= Salvo agora');
+    await workspace.onSaveRequested();
+    await harness.fixture.whenStable();
+
+    expect(api.writeFile).toHaveBeenCalledWith('p1', 'main.typ', '= Salvo agora');
+    expect(api.compile).toHaveBeenCalledTimes(1);
+  });
+
+  it('compiles when the Compilar button is clicked and shows progress while in flight', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const responses = new Subject<CompileResult>();
+    api.compile.mockReturnValue(responses.asObservable());
+
+    workspace.onContentChange('= Do botão');
+    const button = host().querySelector('.workspace__compile') as HTMLButtonElement;
+    button.click();
+    await harness.fixture.whenStable();
+
+    expect(api.writeFile).toHaveBeenCalledWith('p1', 'main.typ', '= Do botão');
+    expect(api.compile).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain('Compiling…');
+
+    responses.next({ generation: 3, ok: true, pages: 1, diagnostics: [] });
+    await harness.fixture.whenStable();
+
+    expect(button.disabled).toBe(false);
+    expect(button.textContent).toContain('Compile');
+    expect(workspace.generation()).toBe(3);
+  });
+
+  it('ignores a stale compile response that arrives after a newer one', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const saveState = TestBed.inject(SaveStateService);
+    const responses = [new Subject<CompileResult>(), new Subject<CompileResult>()];
+    let call = 0;
+    api.compile.mockImplementation(() => responses[call++].asObservable());
+
+    workspace.onContentChange('= Primeira');
+    await saveState.flush();
+    workspace.onContentChange('= Segunda');
+    await saveState.flush();
+    expect(api.compile).toHaveBeenCalledTimes(2);
+
+    responses[1].next({ generation: 2, ok: true, pages: 1, diagnostics: [] });
+    responses[0].next({
+      generation: 1,
+      ok: true,
+      pages: 5,
+      diagnostics: [
+        { severity: 'error', file: 'main.typ', line: 1, column: 1, message: 'antiga' },
+      ],
+    });
+    await harness.fixture.whenStable();
+
+    expect(workspace.generation()).toBe(2);
+    expect(workspace.pages()).toBe(1);
+    expect(workspace.diagnostics()).toEqual([]);
+  });
+
+  it('keeps the last good generation and flags stale preview when compilation fails', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const saveState = TestBed.inject(SaveStateService);
+    const diagnostics: Diagnostic[] = [
+      { severity: 'error', file: 'main.typ', line: 1, column: 1, message: 'erro' },
+    ];
+
+    workspace.onContentChange('= Válido');
+    await saveState.flush();
+
+    api.compile.mockReturnValue(
+      of<CompileResult>({ generation: 1, ok: false, pages: 1, diagnostics }),
+    );
+    workspace.onContentChange('= Inválido');
+    await saveState.flush();
+    await harness.fixture.whenStable();
+
+    expect(workspace.generation()).toBe(1);
+    expect(workspace.diagnostics()).toEqual(diagnostics);
+    expect(workspace.compileFailed()).toBe(true);
+    expect(host().querySelector('app-preview-panel .preview__stale')).not.toBeNull();
+    expect(workspace.pdfUrl()).toBe('/api/projects/p1/pdf?generation=1');
+  });
+
+  it('ignores diagnostic clicks targeting non-editable or missing files', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const saveState = TestBed.inject(SaveStateService);
+    const flushSpy = vi.spyOn(saveState, 'flush');
+
+    workspace.diagnostics.set([
+      {
+        severity: 'error',
+        file: 'logo.png',
+        line: 1,
+        column: 1,
+        message: 'binary file',
+      },
+      {
+        severity: 'error',
+        file: 'ausente.typ',
+        line: 1,
+        column: 1,
+        message: 'missing file',
+      },
+    ]);
+    await harness.fixture.whenStable();
+
+    const items = host().querySelectorAll('app-diagnostics-panel .diagnostic');
+    (items[0] as HTMLButtonElement).click();
+    await harness.fixture.whenStable();
+    (items[1] as HTMLButtonElement).click();
+    await harness.fixture.whenStable();
+
+    expect(flushSpy).not.toHaveBeenCalled();
+    expect(workspace.activeTab()).toBe('main.typ');
+    expect(tabLabels()).toEqual(['main.typ']);
+  });
+});

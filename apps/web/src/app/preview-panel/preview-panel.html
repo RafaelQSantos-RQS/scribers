@@ -1,0 +1,59 @@
+<aside class="preview" *transloco="let t" [attr.aria-label]="t('preview.ariaLabel')">
+  <header class="preview__toolbar">
+    <h2 class="preview__title">{{ t('preview.title') }}</h2>
+
+    <div class="preview__controls" role="group" [attr.aria-label]="t('preview.zoomControls')">
+      <button
+        type="button"
+        class="preview__btn"
+        [attr.aria-label]="t('preview.zoomOut')"
+        [disabled]="!canZoomOut()"
+        (click)="zoomOut()"
+      >
+        −
+      </button>
+      <button
+        type="button"
+        class="preview__zoom-value"
+        [attr.aria-label]="t('preview.fitToWidth')"
+        [title]="t('preview.fitToWidthTitle')"
+        (click)="resetZoom()"
+      >
+        {{ zoom() }}%
+      </button>
+      <button
+        type="button"
+        class="preview__btn"
+        [attr.aria-label]="t('preview.zoomIn')"
+        [disabled]="!canZoomIn()"
+        (click)="zoomIn()"
+      >
+        +
+      </button>
+    </div>
+  </header>
+
+  @if (stale()) {
+    <p class="preview__stale" role="status" aria-live="polite">
+      {{ t('preview.stale') }}
+    </p>
+  }
+
+  <div class="preview__scroll">
+    @if (pageItems().length > 0) {
+      <div class="preview__pages">
+        @for (item of pageItems(); track item.page) {
+          <img
+            class="preview__page"
+            [src]="item.url"
+            [alt]="t('preview.pageAlt', { page: item.page, total: pages() })"
+            [style.width.%]="zoom()"
+            decoding="async"
+          />
+        }
+      </div>
+    } @else {
+      <p class="preview__empty">{{ t('preview.empty') }}</p>
+    }
+  </div>
+</aside>

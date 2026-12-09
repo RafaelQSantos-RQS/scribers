@@ -1,0 +1,14 @@
+<span class="indicator" role="status" aria-live="polite" *transloco="let t">
+  @switch (saveState.status()) {
+    @case ('saving') {
+      <span class="saving">{{ t('saveIndicator.saving') }}</span>
+    }
+    @case ('saved') {
+      <span class="saved">{{ t('saveIndicator.saved') }}</span>
+    }
+    @case ('error') {
+      <span class="error">{{ t('saveIndicator.unsaved') }}</span>
+      <button type="button" (click)="saveState.retry()">{{ t('saveIndicator.retry') }}</button>
+    }
+  }
+</span>

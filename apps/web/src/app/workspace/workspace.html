@@ -1,0 +1,77 @@
+<div class="workspace" *transloco="let t">
+  <header class="workspace__header">
+    <div class="workspace__nav">
+      <a class="workspace__back" routerLink="/">{{ t('workspace.backToProjects') }}</a>
+      <h1 class="workspace__title">{{ projectName() }}</h1>
+    </div>
+    <div class="workspace__actions">
+      <button
+        type="button"
+        class="workspace__compile"
+        [disabled]="compiling()"
+        (click)="onSaveRequested()"
+      >
+        {{ compiling() ? t('workspace.compiling') : t('workspace.compile') }}
+      </button>
+      @if (pdfUrl(); as url) {
+        <a class="workspace__pdf" [href]="url" download>{{ t('workspace.downloadPdf') }}</a>
+      }
+      <app-save-indicator />
+    </div>
+  </header>
+
+  <div class="workspace__body">
+    <app-file-panel
+      [files]="files()"
+      [activeFile]="activeTab()"
+      [loading]="filesLoading()"
+      [error]="filesError()"
+      (fileSelected)="openFile($event)"
+      (renameRequested)="requestRename($event)"
+      (deleteRequested)="requestDelete($event)"
+    >
+      <app-file-operations
+        [projectId]="projectId()"
+        [files]="files()"
+        (fileCreated)="onFileCreated($event)"
+        (fileRenamed)="onFileRenamed($event)"
+        (fileDeleted)="onFileDeleted($event)"
+        (imageUploaded)="onImageUploaded()"
+      />
+    </app-file-panel>
+
+    <section class="workspace__editor">
+      <app-editor-tabs
+        [tabs]="openTabs()"
+        [activeTab]="activeTab()"
+        (tabSelected)="openFile($event)"
+        (tabClosed)="closeTab($event)"
+      />
+
+      @if (editorError(); as err) {
+        <p class="workspace__error" role="alert">{{ err }}</p>
+      }
+
+      <app-editor
+        class="workspace__codemirror"
+        [content]="content()"
+        [cursorTarget]="cursorTarget()"
+        (contentChange)="onContentChange($event)"
+        (saveRequested)="onSaveRequested()"
+      />
+
+      <app-diagnostics-panel
+        [diagnostics]="diagnostics()"
+        (diagnosticSelected)="onDiagnosticSelected($event)"
+      />
+    </section>
+
+    <app-preview-panel
+      class="workspace__preview"
+      [projectId]="projectId()"
+      [generation]="generation()"
+      [pages]="pages()"
+      [stale]="compileFailed()"
+    />
+  </div>
+</div>

@@ -1,0 +1,320 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { firstValueFrom } from 'rxjs';
+
+import { ApiService } from '../api';
+import { DiagnosticsPanel } from '../diagnostics-panel/diagnostics-panel';
+import { Editor, EditorCursorTarget } from '../editor/editor';
+import { EditorTabs } from '../editor-tabs/editor-tabs';
+import { FileOperations, FileRenamedEvent } from '../file-operations/file-operations';
+import { FilePanel } from '../file-panel/file-panel';
+import { Diagnostic } from '../models/diagnostic';
+import { ProjectFile } from '../models/project-file';
+import { PreviewPanel } from '../preview-panel/preview-panel';
+import { SaveIndicator } from '../save-indicator/save-indicator';
+import { SaveStateService } from '../save-state';
+
+const MAIN_FILE = 'main.typ';
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    DiagnosticsPanel,
+    Editor,
+    EditorTabs,
+    FileOperations,
+    FilePanel,
+    PreviewPanel,
+    RouterLink,
+    SaveIndicator,
+    TranslocoDirective,
+  ],
+  selector: 'app-workspace',
+  styleUrl: './workspace.css',
+  templateUrl: './workspace.html',
+})
+export class Workspace {
+  private readonly route = inject(ActivatedRoute);
+  private readonly api = inject(ApiService);
+  private readonly saveState = inject(SaveStateService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly transloco = inject(TranslocoService);
+  private readonly fileOps = viewChild(FileOperations);
+
+  readonly projectId = signal('');
+  readonly projectName = signal(this.transloco.translate('workspace.defaultProjectName'));
+  readonly files = signal<ProjectFile[]>([]);
+  readonly filesLoading = signal(false);
+  readonly filesError = signal<string | null>(null);
+  readonly openTabs = signal<string[]>([MAIN_FILE]);
+  readonly activeTab = signal(MAIN_FILE);
+  readonly content = signal('');
+  readonly editorError = signal<string | null>(null);
+  readonly diagnostics = signal<Diagnostic[]>([]);
+  readonly cursorTarget = signal<EditorCursorTarget | null>(null);
+  readonly generation = signal<number | null>(null);
+  readonly pages = signal(0);
+  readonly compileFailed = signal(false);
+  readonly compiling = signal(false);
+  readonly pdfUrl = computed(() => {
+    const id = this.projectId();
+    const generation = this.generation();
+    return id && generation !== null ? this.api.pdfUrl(id, generation) : null;
+  });
+
+  private switchSeq = 0;
+  private cursorSeq = 0;
+  private compileSeq = 0;
+  private forcedCompile = false;
+
+  constructor() {
+    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const id = params.get('id');
+      if (id && id !== this.projectId()) {
+        void this.loadProject(id);
+      }
+    });
+
+    this.saveState.saved$.pipe(takeUntilDestroyed()).subscribe((completion) => {
+      // Ctrl/⌘+S compila explicitamente ao final do flush; evita compilar duas vezes.
+      if (!this.forcedCompile && completion.projectId === this.projectId()) {
+        this.compileNow();
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      void this.saveState.flush();
+    });
+  }
+
+  async openFile(name: string): Promise<void> {
+    if (name === this.activeTab() && this.openTabs().includes(name)) {
+      return;
+    }
+    await this.switchToTab(name, (tabs) => (tabs.includes(name) ? tabs : [...tabs, name]));
+  }
+
+  async closeTab(name: string): Promise<void> {
+    if (name === MAIN_FILE) return;
+    const tabs = this.openTabs();
+    const index = tabs.indexOf(name);
+    if (index === -1) return;
+
+    if (this.activeTab() !== name) {
+      this.openTabs.set(tabs.filter((t) => t !== name));
+      return;
+    }
+
+    const remaining = tabs.filter((t) => t !== name);
+    const fallback = remaining[Math.max(0, index - 1)] ?? MAIN_FILE;
+    await this.switchToTab(fallback, (current) => current.filter((t) => t !== name));
+  }
+
+  onContentChange(value: string): void {
+    this.content.set(value);
+    const id = this.projectId();
+    if (id) {
+      this.saveState.schedule(id, this.activeTab(), value);
+    }
+  }
+
+  async onSaveRequested(): Promise<void> {
+    const id = this.projectId();
+    this.forcedCompile = true;
+    try {
+      await this.saveState.flush();
+    } finally {
+      this.forcedCompile = false;
+    }
+    if (id && this.projectId() === id) {
+      this.compileNow();
+    }
+  }
+
+  async requestRename(file: ProjectFile): Promise<void> {
+    if (this.activeTab() === file.name) {
+      await this.saveState.flush();
+    }
+    this.fileOps()?.openRename(file);
+  }
+
+  requestDelete(file: ProjectFile): void {
+    this.fileOps()?.openDelete(file);
+  }
+
+  async onFileCreated(file: ProjectFile): Promise<void> {
+    this.refreshFiles();
+    await this.openFile(file.name);
+  }
+
+  onFileRenamed(event: FileRenamedEvent): void {
+    this.refreshFiles();
+    const { oldName, newName } = event;
+    this.openTabs.update((tabs) => tabs.map((t) => (t === oldName ? newName : t)));
+    if (this.activeTab() === oldName) {
+      this.activeTab.set(newName);
+    }
+  }
+
+  async onFileDeleted(name: string): Promise<void> {
+    const id = this.projectId();
+    if (id) {
+      this.saveState.discard(id, name);
+    }
+    this.refreshFiles();
+    if (this.openTabs().includes(name)) {
+      await this.closeTab(name);
+    }
+  }
+
+  onImageUploaded(): void {
+    this.refreshFiles();
+  }
+
+  async onDiagnosticSelected(diagnostic: Diagnostic): Promise<void> {
+    const target = this.files().find((f) => f.name === diagnostic.file);
+    if (!target || target.kind !== 'typ') {
+      return;
+    }
+
+    await this.openFile(diagnostic.file);
+    if (this.activeTab() !== diagnostic.file || this.editorError() !== null) {
+      return;
+    }
+
+    if (diagnostic.line != null && diagnostic.column != null) {
+      this.cursorTarget.set({
+        line: diagnostic.line,
+        column: diagnostic.column,
+        seq: ++this.cursorSeq,
+      });
+    }
+  }
+
+  private compileNow(): void {
+    const id = this.projectId();
+    if (!id) return;
+    const seq = ++this.compileSeq;
+    this.compiling.set(true);
+    this.api.compile(id).subscribe({
+      next: (result) => {
+        // Ignore stale compile responses from earlier generations.
+        if (seq !== this.compileSeq || this.projectId() !== id) return;
+        this.compiling.set(false);
+        this.generation.set(result.generation > 0 ? result.generation : null);
+        this.pages.set(result.pages);
+        this.diagnostics.set(result.diagnostics);
+        this.compileFailed.set(!result.ok);
+      },
+      error: () => {
+        if (seq !== this.compileSeq || this.projectId() !== id) return;
+        this.compiling.set(false);
+        this.compileFailed.set(true);
+      },
+    });
+  }
+
+  private refreshFiles(id = this.projectId()): void {
+    if (!id) return;
+    this.filesLoading.set(true);
+    this.filesError.set(null);
+    this.api.listFiles(id).subscribe({
+      next: (files) => {
+        if (this.projectId() === id) {
+          this.files.set(files);
+          this.filesLoading.set(false);
+        }
+      },
+      error: () => {
+        if (this.projectId() === id) {
+          this.filesError.set(this.transloco.translate('workspace.errors.loadFiles'));
+          this.filesLoading.set(false);
+        }
+      },
+    });
+  }
+
+  private async loadProject(id: string): Promise<void> {
+    if (this.projectId()) {
+      await this.saveState.flush();
+    }
+
+    this.switchSeq++;
+    this.projectId.set(id);
+    this.projectName.set('Projeto');
+    this.openTabs.set([MAIN_FILE]);
+    this.activeTab.set(MAIN_FILE);
+    this.content.set('');
+    this.editorError.set(null);
+    this.diagnostics.set([]);
+    this.cursorTarget.set(null);
+    this.generation.set(null);
+    this.pages.set(0);
+    this.compileFailed.set(false);
+    this.compiling.set(false);
+    this.compileSeq++;
+
+    this.api.getProject(id).subscribe({
+      next: (project) => {
+        if (this.projectId() === id) {
+          this.projectName.set(project.name);
+        }
+      },
+      error: () => {},
+    });
+
+    this.refreshFiles(id);
+
+    this.api.readFile(id, MAIN_FILE).subscribe({
+      next: (text) => {
+        if (this.projectId() === id && this.activeTab() === MAIN_FILE) {
+          this.content.set(text);
+        }
+      },
+      error: () => {
+        if (this.projectId() === id) {
+          this.editorError.set(
+            this.transloco.translate('workspace.errors.openFile', { name: MAIN_FILE }),
+          );
+        }
+      },
+    });
+  }
+
+  private async switchToTab(
+    target: string,
+    nextTabs: (current: string[]) => string[],
+  ): Promise<void> {
+    const seq = ++this.switchSeq;
+    await this.saveState.flush();
+    if (seq !== this.switchSeq || this.saveState.status() === 'error') {
+      return;
+    }
+
+    const id = this.projectId();
+    try {
+      const text = await firstValueFrom(this.api.readFile(id, target));
+      if (seq !== this.switchSeq || this.projectId() !== id) return;
+      this.editorError.set(null);
+      this.openTabs.update(nextTabs);
+      this.activeTab.set(target);
+      this.content.set(text);
+    } catch {
+      if (seq === this.switchSeq) {
+        this.editorError.set(
+          this.transloco.translate('workspace.errors.openFile', { name: target }),
+        );
+      }
+    }
+  }
+}

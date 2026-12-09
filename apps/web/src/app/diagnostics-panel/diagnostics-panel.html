@@ -1,0 +1,45 @@
+@if (isOpen()) {
+  <section class="diagnostics" *transloco="let t" [attr.aria-label]="t('diagnostics.title')">
+    <header class="diagnostics__header">
+      <h2 class="diagnostics__title">
+        {{ t('diagnostics.titleWithCount', { count: diagnostics().length }) }}
+      </h2>
+      <div class="diagnostics__summary">
+        @if (errorCount() > 0) {
+          <span class="diagnostics__count diagnostics__count--error">
+            {{ t('diagnostics.errorCount', { count: errorCount() }) }}
+          </span>
+        }
+        @if (warningCount() > 0) {
+          <span class="diagnostics__count diagnostics__count--warning">
+            {{ t('diagnostics.warningCount', { count: warningCount() }) }}
+          </span>
+        }
+      </div>
+    </header>
+
+    <ul class="diagnostics__list">
+      @for (diagnostic of diagnostics(); track $index) {
+        <li class="diagnostics__item">
+          <button
+            type="button"
+            class="diagnostic"
+            [class.diagnostic--error]="diagnostic.severity === 'error'"
+            [class.diagnostic--warning]="diagnostic.severity === 'warning'"
+            (click)="selectDiagnostic(diagnostic)"
+          >
+            <span
+              class="diagnostic__badge"
+              [class.diagnostic__badge--error]="diagnostic.severity === 'error'"
+              [class.diagnostic__badge--warning]="diagnostic.severity === 'warning'"
+            >
+              {{ severityLabel(diagnostic) }}
+            </span>
+            <span class="diagnostic__location">{{ formatLocation(diagnostic) }}</span>
+            <span class="diagnostic__message">{{ diagnostic.message }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+}

@@ -1,0 +1,82 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Service } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import { CompileResult } from './models/compile-result';
+import { Project } from './models/project';
+import { ProjectFile } from './models/project-file';
+
+@Service()
+export class ApiService {
+  private readonly http = inject(HttpClient);
+  private readonly base = '/api';
+
+  listProjects(): Observable<Project[]> {
+    return this.http.get<Project[]>(`${this.base}/projects`);
+  }
+
+  createProject(name: string): Observable<Project> {
+    return this.http.post<Project>(`${this.base}/projects`, { name });
+  }
+
+  getProject(id: string): Observable<Project> {
+    return this.http.get<Project>(`${this.base}/projects/${id}`);
+  }
+
+  deleteProject(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/projects/${id}`);
+  }
+
+  listFiles(projectId: string): Observable<ProjectFile[]> {
+    return this.http.get<ProjectFile[]>(`${this.base}/projects/${projectId}/files`);
+  }
+
+  readFile(projectId: string, name: string): Observable<string> {
+    return this.http.get(
+      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+      { responseType: 'text' },
+    );
+  }
+
+  createFile(projectId: string, name: string): Observable<ProjectFile> {
+    return this.http.post<ProjectFile>(`${this.base}/projects/${projectId}/files`, { name });
+  }
+
+  writeFile(projectId: string, name: string, content: string): Observable<void> {
+    return this.http.put<void>(
+      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+      content,
+    );
+  }
+
+  renameFile(projectId: string, name: string, newName: string): Observable<void> {
+    return this.http.patch<void>(
+      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+      { newName },
+    );
+  }
+
+  deleteFile(projectId: string, name: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.base}/projects/${projectId}/files/${encodeURIComponent(name)}`,
+    );
+  }
+
+  uploadImage(projectId: string, file: File): Observable<ProjectFile> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<ProjectFile>(`${this.base}/projects/${projectId}/files/upload`, form);
+  }
+
+  compile(projectId: string): Observable<CompileResult> {
+    return this.http.post<CompileResult>(`${this.base}/projects/${projectId}/compile`, null);
+  }
+
+  previewUrl(projectId: string, page: number, generation: number): string {
+    return `${this.base}/projects/${projectId}/preview?page=${page}&generation=${generation}`;
+  }
+
+  pdfUrl(projectId: string, generation: number): string {
+    return `${this.base}/projects/${projectId}/pdf?generation=${generation}`;
+  }
+}

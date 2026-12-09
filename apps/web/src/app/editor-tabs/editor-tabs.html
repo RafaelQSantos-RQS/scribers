@@ -1,0 +1,25 @@
+<div class="tabs" role="tablist" *transloco="let t" [attr.aria-label]="t('editor.openFiles')">
+  @for (tab of tabs(); track tab) {
+    <div class="tab" [class.tab--active]="tab === activeTab()">
+      <button
+        type="button"
+        role="tab"
+        class="tab__label"
+        [attr.aria-selected]="tab === activeTab()"
+        (click)="selectTab(tab)"
+      >
+        {{ tab }}
+      </button>
+      @if (tab !== 'main.typ') {
+        <button
+          type="button"
+          class="tab__close"
+          [attr.aria-label]="t('editor.closeTab', { name: tab })"
+          (click)="closeTab(tab)"
+        >
+          ×
+        </button>
+      }
+    </div>
+  }
+</div>

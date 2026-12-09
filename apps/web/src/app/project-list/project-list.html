@@ -1,0 +1,78 @@
+<main class="projects" *transloco="let t">
+  <header class="projects__header">
+    <h1>{{ t('projectList.title') }}</h1>
+    <p-button [label]="t('projectList.newProject')" icon="pi pi-plus" (onClick)="openCreate()" />
+  </header>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  @if (loading()) {
+    <p>{{ t('projectList.loading') }}</p>
+  } @else {
+    <ul class="projects__list">
+      @for (project of projects(); track project.id) {
+        <li class="project">
+          <span class="project__name">{{ project.name }}</span>
+          <span class="project__actions">
+            <p-button [label]="t('common.open')" [text]="true" (onClick)="openProject(project)" />
+            <p-button
+              icon="pi pi-trash"
+              severity="danger"
+              [text]="true"
+              [ariaLabel]="t('projectList.deleteAria', { name: project.name })"
+              (onClick)="askDelete(project)"
+            />
+          </span>
+        </li>
+      } @empty {
+        <li class="projects__empty">{{ t('projectList.empty') }}</li>
+      }
+    </ul>
+  }
+
+  <p-dialog
+    [header]="t('projectList.createTitle')"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '25rem' }"
+    [(visible)]="createVisible"
+  >
+    <div class="dialog__field">
+      <label for="project-name">{{ t('common.name') }}</label>
+      <input
+        #nameInput
+        id="project-name"
+        pInputText
+        [value]="newProjectName()"
+        (input)="newProjectName.set(nameInput.value)"
+        autocomplete="off"
+      />
+    </div>
+    <div class="dialog__actions">
+      <p-button [label]="t('common.cancel')" severity="secondary" (onClick)="cancelCreate()" />
+      <p-button [label]="t('common.create')" [disabled]="!newProjectName().trim()" (onClick)="create()" />
+    </div>
+  </p-dialog>
+
+  <p-dialog
+    [header]="t('projectList.deleteTitle')"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '25rem' }"
+    [(visible)]="deleteVisible"
+  >
+    @if (deleteTarget(); as target) {
+      <p>
+        {{ t('projectList.deleteConfirm', { name: target.name }) }}
+      </p>
+    }
+    <div class="dialog__actions">
+      <p-button [label]="t('common.cancel')" severity="secondary" (onClick)="cancelDelete()" />
+      <p-button [label]="t('common.delete')" severity="danger" (onClick)="delete()" />
+    </div>
+  </p-dialog>
+</main>

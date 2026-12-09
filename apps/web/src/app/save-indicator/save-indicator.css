@@ -1,0 +1,35 @@
+.indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: #6b7280;
+  transition: color 0.2s ease;
+}
+
+.saving {
+  color: #2563eb;
+}
+
+.saved {
+  color: #047857;
+}
+
+.error {
+  color: #b91c1c;
+}
+
+button {
+  font: inherit;
+  color: #b91c1c;
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+button:hover {
+  opacity: 0.7;
+}

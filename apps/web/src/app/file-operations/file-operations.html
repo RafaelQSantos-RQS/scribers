@@ -1,0 +1,74 @@
+<ng-container *transloco="let t">
+  <div class="file-ops">
+    <div class="file-ops__actions">
+      <p-button
+        type="button"
+        [label]="t('files.newFile')"
+        size="small"
+        data-action="new-file"
+        [disabled]="!projectId() || busy()"
+        (onClick)="openCreate()"
+      />
+      <p-button
+        type="button"
+        [label]="t('files.addImage')"
+        size="small"
+        severity="secondary"
+        data-action="upload-image"
+        [disabled]="!projectId() || busy()"
+        (onClick)="triggerImagePicker()"
+      />
+    </div>
+
+    <input
+      #imageInput
+      type="file"
+      class="file-ops__input"
+      accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
+      [attr.aria-label]="t('files.selectImageAria')"
+      (change)="onImageSelected($event)"
+    />
+
+    @if (operationError(); as err) {
+      <p class="file-ops__error" role="alert">{{ err }}</p>
+    }
+  </div>
+
+  <app-file-name-dialog
+    [(visible)]="createVisible"
+    [header]="t('dialogs.createFile.header')"
+    [label]="t('dialogs.createFile.label')"
+    [confirmLabel]="t('common.create')"
+    [placeholder]="t('dialogs.createFile.placeholder')"
+    [requireTyp]="true"
+    [error]="dialogError()"
+    [busy]="busy()"
+    (submitted)="submitCreate($event)"
+    (cancelled)="cancelCreate()"
+  />
+
+  <app-file-name-dialog
+    [(visible)]="renameVisible"
+    [header]="t('dialogs.renameFile.header')"
+    [label]="t('dialogs.renameFile.label')"
+    [confirmLabel]="t('common.rename')"
+    [placeholder]="renameTarget()?.name ?? t('dialogs.renameFile.placeholder')"
+    [initialName]="renameTarget()?.name ?? ''"
+    [requireTyp]="renameTarget()?.kind === 'typ'"
+    [disallowedSameAs]="renameTarget()?.name ?? null"
+    [notice]="renameNotice"
+    [error]="dialogError()"
+    [busy]="busy()"
+    (submitted)="submitRename($event)"
+    (cancelled)="cancelRename()"
+  />
+
+  <app-file-delete-dialog
+    [(visible)]="deleteVisible"
+    [fileName]="deleteTarget()?.name ?? ''"
+    [error]="dialogError()"
+    [busy]="busy()"
+    (confirmed)="confirmDelete()"
+    (cancelled)="cancelDelete()"
+  />
+</ng-container>

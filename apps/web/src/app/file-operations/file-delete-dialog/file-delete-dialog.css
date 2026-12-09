@@ -1,0 +1,17 @@
+.dialog__message {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.dialog__error {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: var(--p-red-600, #dc2626);
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}

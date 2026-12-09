@@ -1,0 +1,116 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "create": "Create",
+    "delete": "Delete",
+    "name": "Name",
+    "open": "Open",
+    "rename": "Rename"
+  },
+  "projectList": {
+    "title": "Projects",
+    "newProject": "New project",
+    "loading": "Loading projects…",
+    "empty": "No projects yet. Create the first one to get started.",
+    "deleteAria": "Delete project {{ name }}",
+    "createTitle": "New project",
+    "deleteTitle": "Delete project",
+    "deleteConfirm": "Are you sure you want to delete {{ name }}?",
+    "errors": {
+      "load": "Could not load projects.",
+      "create": "Could not create the project.",
+      "delete": "Could not delete the project."
+    }
+  },
+  "workspace": {
+    "backToProjects": "← Projects",
+    "defaultProjectName": "Project",
+    "compile": "Compile",
+    "compiling": "Compiling…",
+    "downloadPdf": "Download PDF",
+    "errors": {
+      "loadFiles": "Could not load files.",
+      "openFile": "Could not open {{ name }}."
+    }
+  },
+  "files": {
+    "ariaLabel": "Project files",
+    "title": "Files",
+    "loading": "Loading files…",
+    "mainBadge": "main",
+    "imageTitle": "Image",
+    "imageBadge": "img",
+    "renameAria": "Rename {{ name }}",
+    "deleteAria": "Delete {{ name }}",
+    "empty": "No files.",
+    "newFile": "New file",
+    "addImage": "Add image",
+    "selectImageAria": "Select image",
+    "errors": {
+      "exists": "A file named {{ name }} already exists.",
+      "create": "Could not create the file.",
+      "rename": "Could not rename the file.",
+      "delete": "Could not delete the file.",
+      "invalidImage": "Select a PNG, JPG or SVG image.",
+      "upload": "Could not upload the image."
+    }
+  },
+  "editor": {
+    "openFiles": "Open files",
+    "closeTab": "Close {{ name }}"
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "titleWithCount": "Diagnostics ({{ count }})",
+    "error": "Error",
+    "warning": "Warning",
+    "errorCount": "{count, plural, =1 {1 error} other {# errors}}",
+    "warningCount": "{count, plural, =1 {1 warning} other {# warnings}}"
+  },
+  "preview": {
+    "ariaLabel": "Document preview",
+    "title": "Preview",
+    "zoomControls": "Zoom controls",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "fitToWidth": "Fit to width",
+    "fitToWidthTitle": "Fit to width (100%)",
+    "stale": "Last compilation failed — showing previous compilation.",
+    "pageAlt": "Page {{ page }} of {{ total }}",
+    "empty": "No preview available."
+  },
+  "saveIndicator": {
+    "saving": "Saving…",
+    "saved": "Saved",
+    "unsaved": "Not saved",
+    "retry": "Try again"
+  },
+  "dialogs": {
+    "createFile": {
+      "header": "New file",
+      "label": "File name (.typ)",
+      "placeholder": "cap2.typ"
+    },
+    "renameFile": {
+      "header": "Rename file",
+      "label": "New name",
+      "placeholder": "capitulo2.typ",
+      "notice": "Note: references to this file in other .typ files are not rewritten automatically."
+    },
+    "deleteFile": {
+      "header": "Delete file",
+      "confirm": "Are you sure you want to delete {{ name }}?"
+    },
+    "fileName": {
+      "errors": {
+        "empty": "Enter a file name.",
+        "invalid": "Invalid file name.",
+        "requireTyp": "The file must have a .typ extension.",
+        "forbidden": "{{ name }} cannot be used here.",
+        "sameAs": "Enter a new name different from the current one.",
+        "invalidImageExt": "Use a valid image extension (.png, .jpg, .jpeg or .svg).",
+        "reserved": "Reserved name."
+      }
+    }
+  }
+}

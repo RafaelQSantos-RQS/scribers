@@ -1,0 +1,64 @@
+<aside class="panel" *transloco="let t" [attr.aria-label]="t('files.ariaLabel')">
+  <h2 class="panel__title">{{ t('files.title') }}</h2>
+
+  <ng-content />
+
+  @if (error(); as err) {
+    <p class="panel__error" role="alert">{{ err }}</p>
+  }
+
+  @if (loading()) {
+    <p class="panel__status">{{ t('files.loading') }}</p>
+  } @else {
+    <ul class="panel__list">
+      @for (file of files(); track file.name) {
+        <li class="panel__item">
+          @if (file.kind === 'typ') {
+            <button
+              type="button"
+              class="file-button"
+              [class.file-button--active]="file.name === activeFile()"
+              [attr.aria-current]="file.name === activeFile() ? 'true' : null"
+              (click)="selectFile(file)"
+            >
+              <span class="file-button__name">{{ file.name }}</span>
+              @if (file.name === 'main.typ') {
+                <span class="file-badge">{{ t('files.mainBadge') }}</span>
+              }
+            </button>
+          } @else {
+            <span class="file-static" [title]="t('files.imageTitle')">
+              <span class="file-button__name">{{ file.name }}</span>
+              <span class="file-badge">{{ t('files.imageBadge') }}</span>
+            </span>
+          }
+
+          @if (file.name !== 'main.typ') {
+            <span class="file-actions">
+              <button
+                type="button"
+                class="file-action file-action--rename"
+                [attr.aria-label]="t('files.renameAria', { name: file.name })"
+                [title]="t('common.rename')"
+                (click)="requestRename(file)"
+              >
+                ✎
+              </button>
+              <button
+                type="button"
+                class="file-action file-action--delete"
+                [attr.aria-label]="t('files.deleteAria', { name: file.name })"
+                [title]="t('common.delete')"
+                (click)="requestDelete(file)"
+              >
+                ×
+              </button>
+            </span>
+          }
+        </li>
+      } @empty {
+        <li class="panel__empty">{{ t('files.empty') }}</li>
+      }
+    </ul>
+  }
+</aside>

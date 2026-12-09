@@ -1,0 +1,47 @@
+<p-dialog
+  [header]="header()"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: '26rem' }"
+  [visible]="visible()"
+  (visibleChange)="onVisibleChange($event)"
+>
+  <form class="dialog__form" (ngSubmit)="submit()">
+    @if (notice(); as noticeText) {
+      <p class="dialog__notice" role="note">{{ noticeText }}</p>
+    }
+
+    <div class="dialog__field">
+      <label for="file-name-input">{{ label() }}</label>
+      <input
+        #nameInput
+        id="file-name-input"
+        pInputText
+        [value]="name()"
+        (input)="onInput(nameInput.value)"
+        [placeholder]="placeholder()"
+        autocomplete="off"
+      />
+    </div>
+
+    @if (activeError(); as err) {
+      <p class="dialog__error" role="alert">{{ err }}</p>
+    }
+
+    <div class="dialog__actions" *transloco="let t">
+      <p-button
+        type="button"
+        [label]="t('common.cancel')"
+        severity="secondary"
+        [disabled]="busy()"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="submit"
+        [label]="confirmLabel()"
+        [disabled]="busy() || !name().trim()"
+      />
+    </div>
+  </form>
+</p-dialog>
