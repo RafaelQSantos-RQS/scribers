@@ -274,6 +274,7 @@ export class Workspace {
     });
 
     this.refreshFiles(id);
+    this.compileNow();
 
     this.api.readFile(id, MAIN_FILE).subscribe({
       next: (text) => {

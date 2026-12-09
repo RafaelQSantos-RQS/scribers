@@ -380,7 +380,7 @@ describe('Workspace', () => {
     await harness.fixture.whenStable();
 
     expect(api.writeFile).toHaveBeenCalledWith('p1', 'main.typ', '= Salvo agora');
-    expect(api.compile).toHaveBeenCalledTimes(1);
+    expect(api.compile).toHaveBeenCalledTimes(2);
   });
 
   it('compiles when the Compilar button is clicked and shows progress while in flight', async () => {
@@ -394,7 +394,7 @@ describe('Workspace', () => {
     await harness.fixture.whenStable();
 
     expect(api.writeFile).toHaveBeenCalledWith('p1', 'main.typ', '= Do botão');
-    expect(api.compile).toHaveBeenCalledTimes(1);
+    expect(api.compile).toHaveBeenCalledTimes(2);
     expect(button.disabled).toBe(true);
     expect(button.textContent).toContain('Compiling…');
 
@@ -417,7 +417,7 @@ describe('Workspace', () => {
     await saveState.flush();
     workspace.onContentChange('= Segunda');
     await saveState.flush();
-    expect(api.compile).toHaveBeenCalledTimes(2);
+    expect(api.compile).toHaveBeenCalledTimes(3);
 
     responses[1].next({ generation: 2, ok: true, pages: 1, diagnostics: [] });
     responses[0].next({

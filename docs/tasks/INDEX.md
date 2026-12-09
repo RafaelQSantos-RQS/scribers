@@ -55,6 +55,7 @@ Vale para **todas** as tasks. Nenhuma task pode ser marcada `done` sem cumprir e
 | T-37 | Mensagens de erro e logs da API em inglês | T-34 | `done` |
 | T-38 | SeaORM: crate de migração e migração inicial | T-34 | `done` |
 | T-39 | Repositório de Projetos assíncrono com SeaORM | T-38 | `done` |
+| T-40 | Compilação automática ao abrir projeto | T-19 | `done` |
 
 ## Ondas de execução
 
