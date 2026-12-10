@@ -82,6 +82,15 @@ Vale para **todas** as tasks. Nenhuma task pode ser marcada `done` sem cumprir e
 | T-64 | Estilizar botão de recompilar no `preview__toolbar` com `p-button` | T-63 | `done` |
 | T-65 | Painel de diagnósticos redimensionável (`p-splitter` vertical) | T-57, T-61 | `done` |
 | T-66 | Centralizar tokens semânticos de tipografia | — | `done` |
+| T-67 | Contrato e validação das opções de export PDF no backend | T-10, T-23 | `done` |
+| T-68 | Exportar PDF sob demanda aplicando as opções | T-67 | `done` |
+| T-69 | Título do Documento para PDF/UA-1 | T-68 | `done` |
+| T-70 | Modelo de opções e URL de PDF no Angular | T-67 | `done` |
+| T-71 | Diálogo "Export as PDF" | T-70 | `done` |
+| T-72 | Integrar o diálogo de export ao Workspace | T-71 | `done` |
+| T-73 | Verificação final da exportação avançada | T-69, T-72 | `done` |
+
+As tasks T-67…T-73 são o planejamento de `docs/tasks/PLANEJAMENTO-EXPORT-PDF.md` (viabilidade, estimativa ≈19h e decisões de desenho).
 
 ## Ondas de execução
 
@@ -103,6 +112,11 @@ Tasks na mesma onda não dependem umas das outras e podem ser delegadas:
 14. **Onda 14** (SeaORM): T-38, T-39
 15. **Onda 15** (Pastas e extensões — Backend): T-41, T-42 (sequenciais)
 16. **Onda 16** (Pastas e extensões — Frontend): T-43, T-44 (sequenciais)
+17. **Onda 17** (Export as PDF avançado — contrato): T-67
+18. **Onda 18** (Export as PDF avançado — paralelo backend/frontend): T-68, T-70
+19. **Onda 19** (Export as PDF avançado): T-69 (sequencial à T-68), T-71 (sequencial à T-70)
+20. **Onda 20** (Export as PDF avançado — integração): T-72
+21. **Onda 21** (Export as PDF avançado — aceite): T-73
 
 As tasks da Onda 10 não são pré-requisito do MVP já aceito: são correções de qualidade apontadas na auditoria de `apps/server`. T-22 e T-23 alteram `files.rs`/`routes_files.rs` — se rodarem em paralelo, use worktrees separados ou integre uma antes da outra.
 
