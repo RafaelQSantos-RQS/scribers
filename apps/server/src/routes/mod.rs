@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
 use uuid::Uuid;
 
-use crate::db::DbError;
+use crate::db::{DbError, Project};
 use crate::{config, error::ApiError, state::AppState};
 
 impl From<DbError> for ApiError {
@@ -29,10 +29,10 @@ fn validate_id(id: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(id).map_err(|_| ApiError::bad_request("invalid project id"))
 }
 
-/// Ensures the Project exists without side effects on disk.
-async fn ensure_project(state: &AppState, id: Uuid) -> Result<(), ApiError> {
+/// Ensures the Project exists without side effects on disk and returns its metadata.
+async fn ensure_project(state: &AppState, id: Uuid) -> Result<Project, ApiError> {
     match state.repo.find(id).await {
-        Ok(_) => Ok(()),
+        Ok(project) => Ok(project),
         Err(DbError::NotFound) => Err(ApiError::not_found("project not found")),
         Err(error) => Err(error.into()),
     }
@@ -55,9 +55,7 @@ pub(crate) fn router(state: AppState) -> Router {
             router.fallback_service(spa)
         }
         None => {
-            tracing::warn!(
-                "SPA dist not found; serving /api only (set SCRIBERS_WEB_DIST)"
-            );
+            tracing::warn!("SPA dist not found; serving /api only (set SCRIBERS_WEB_DIST)");
             router
         }
     }

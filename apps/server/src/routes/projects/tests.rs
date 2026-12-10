@@ -140,7 +140,7 @@ async fn deleting_project_discards_its_compilation_artifact() {
     let id = id_from(&created);
     let compiled = state
         .compile_cache
-        .compile(&id, data_dir.join("projects").join(&id))
+        .compile(&id, data_dir.join("projects").join(&id), "Projeto A")
         .await
         .expect("Compilação");
     assert!(compiled.ok, "Compilação deveria funcionar: {compiled:?}");

@@ -9,7 +9,7 @@ use axum::{
 use serde::Deserialize;
 
 use super::{ensure_project, validate_id};
-use crate::compile::CompileOutcome;
+use crate::compile::{CompileOutcome, PDF_STANDARDS, PdfExportOptions, PdfStandardDto};
 use crate::error::ApiError;
 use crate::state::AppState;
 
@@ -18,7 +18,12 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/api/projects/{id}/compile", post(compile))
         .route("/api/projects/{id}/preview", get(preview))
         .route("/api/projects/{id}/pdf", get(pdf))
+        .route("/api/pdf-standards", get(pdf_standards))
         .with_state(state)
+}
+
+async fn pdf_standards() -> Json<&'static [PdfStandardDto]> {
+    Json(PDF_STANDARDS)
 }
 
 async fn compile(
@@ -26,9 +31,12 @@ async fn compile(
     Path(id): Path<String>,
 ) -> Result<Json<CompileOutcome>, ApiError> {
     let uuid = validate_id(&id)?;
-    ensure_project(&state, uuid).await?;
+    let project = ensure_project(&state, uuid).await?;
     let root = state.data_dir.join("projects").join(&id);
-    let outcome = state.compile_cache.compile(&id, root).await?;
+    let outcome = state
+        .compile_cache
+        .compile(&id, root, &project.name)
+        .await?;
     Ok(Json(outcome))
 }
 
@@ -41,6 +49,14 @@ struct PreviewQuery {
 #[derive(Deserialize)]
 struct DocumentQuery {
     generation: u64,
+    #[serde(default)]
+    pages: Option<String>,
+    #[serde(default)]
+    standard: Option<String>,
+    #[serde(default)]
+    accessible: bool,
+    #[serde(default)]
+    tagged: Option<bool>,
 }
 
 async fn preview(
@@ -75,17 +91,19 @@ async fn pdf(
     Path(id): Path<String>,
     Query(query): Query<DocumentQuery>,
 ) -> Result<Response, ApiError> {
-    let artifact = state
+    let options =
+        PdfExportOptions::new(query.pages, query.standard, query.accessible, query.tagged)?;
+    let pdf = state
         .compile_cache
-        .artifact(&id, query.generation)
-        .ok_or_else(|| ApiError::not_found("artifact not found"))?;
+        .export_pdf(&id, query.generation, options)
+        .await?;
     Ok((
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, "application/pdf"),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        Body::from(artifact.pdf.as_ref().clone()),
+        Body::from(pdf),
     )
         .into_response())
 }

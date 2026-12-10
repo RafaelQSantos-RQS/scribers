@@ -27,7 +27,7 @@ async fn compile_should_serve_only_the_latest_successful_generation() {
     write_main(&root, "= Primeira versão\n");
 
     let first = cache
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("primeira Compilação");
     let first_artifact = cache
@@ -36,7 +36,7 @@ async fn compile_should_serve_only_the_latest_successful_generation() {
 
     write_main(&root, "= Segunda versão\n");
     let second = cache
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("segunda Compilação");
 
@@ -48,8 +48,8 @@ async fn compile_should_serve_only_the_latest_successful_generation() {
     let latest = cache
         .artifact(&id, second.generation)
         .expect("artefato da segunda geração");
-    assert_ne!(
-        first_artifact.pdf, latest.pdf,
+    assert!(
+        !Arc::ptr_eq(&first_artifact.document, &latest.document),
         "o Documento servido deveria ser o da última geração"
     );
     assert!(
@@ -69,7 +69,7 @@ async fn compile_should_keep_last_good_document_when_typst_fails() {
     write_main(&root, "= Documento válido\n");
 
     let good = cache
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("Compilação válida");
     let kept = cache
@@ -78,7 +78,7 @@ async fn compile_should_keep_last_good_document_when_typst_fails() {
 
     write_main(&root, "#include(\"ausente.typ\")\n");
     let failed = cache
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("diagnósticos não são erro de API");
 
@@ -96,12 +96,14 @@ async fn compile_should_keep_last_good_document_when_typst_fails() {
         "esperado erro em main.typ: {:?}",
         failed.diagnostics
     );
-    assert_eq!(
-        cache
-            .artifact(&id, good.generation)
-            .expect("artefato preservado")
-            .pdf,
-        kept.pdf,
+    assert!(
+        Arc::ptr_eq(
+            &cache
+                .artifact(&id, good.generation)
+                .expect("artefato preservado")
+                .document,
+            &kept.document
+        ),
         "o último Documento válido deveria ser preservado"
     );
     assert_eq!(cache.latest_generation(&id), Some(good.generation));
@@ -124,11 +126,11 @@ async fn compile_should_not_share_the_gate_between_projects() {
         let cache = cache.clone();
         let id = id_a.clone();
         let root = root_a.clone();
-        async move { cache.compile(&id, root).await }
+        async move { cache.compile(&id, root, "Test Project").await }
     });
 
     let outcome_b = tokio::time::timeout(Duration::from_secs(30), async {
-        cache.compile(&id_b, root_b.clone()).await
+        cache.compile(&id_b, root_b.clone(), "Test Project").await
     })
     .await
     .expect("B não deveria aguardar o gate de A")
@@ -150,7 +152,7 @@ async fn caches_should_be_isolated_between_instances() {
     write_main(&root, "= Documento\n");
 
     let outcome = first
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("Compilação na primeira instância");
 
@@ -171,14 +173,14 @@ async fn timeout_should_fail_the_compile_and_not_block_the_next_one() {
     write_main(&root, "= Documento\n");
 
     let error = cache
-        .compile_with_timeout(&id, root.clone(), Duration::from_nanos(1))
+        .compile_with_timeout(&id, root.clone(), "Test Project", Duration::from_nanos(1))
         .await
         .expect_err("Compilação deveria exceder o limite");
 
     assert_eq!(error.status, axum::http::StatusCode::GATEWAY_TIMEOUT);
 
     let outcome = cache
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("Compilação seguinte deveria funcionar");
     assert!(outcome.ok, "Compilação seguinte falhou: {outcome:?}");
@@ -191,7 +193,10 @@ async fn forget_should_discard_project_state() {
     let id = project_id();
     let root = temp_root();
     write_main(&root, "= Documento\n");
-    let outcome = cache.compile(&id, root.clone()).await.expect("Compilação");
+    let outcome = cache
+        .compile(&id, root.clone(), "Test Project")
+        .await
+        .expect("Compilação");
 
     cache.forget(&id);
 
@@ -211,7 +216,7 @@ async fn compile_should_resolve_import_from_subfolder() {
     write_main(&root, "#import \"chapters/intro.typ\": *\n= #title\n");
 
     let outcome = cache
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("compilação");
 
@@ -225,12 +230,11 @@ async fn compile_should_report_diagnostic_file_for_subfolder_import() {
     let id = project_id();
     let root = temp_root();
     fs::create_dir_all(root.join("chapters")).expect("criar subpasta");
-    fs::write(root.join("chapters/intro.typ"), "#let x = unknown_var\n")
-        .expect("gravar intro.typ");
+    fs::write(root.join("chapters/intro.typ"), "#let x = unknown_var\n").expect("gravar intro.typ");
     write_main(&root, "#import \"chapters/intro.typ\": *\n");
 
     let outcome = cache
-        .compile(&id, root.clone())
+        .compile(&id, root.clone(), "Test Project")
         .await
         .expect("compilação");
 

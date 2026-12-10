@@ -33,7 +33,7 @@ pub(crate) struct Diagnostic {
 
 #[derive(Debug)]
 pub(crate) struct CompiledDocument {
-    pub(crate) pdf: Vec<u8>,
+    pub(crate) document: Option<PagedDocument>,
     pub(crate) pages: Vec<Vec<u8>>,
     pub(crate) diagnostics: Vec<Diagnostic>,
 }
@@ -166,16 +166,20 @@ fn map_diagnostics(
         .collect()
 }
 
-/// Compiles the Project's main file; Typst source errors return in `diagnostics` with empty artifacts.
+/// Compiles the Project's main file; Typst source errors return in `diagnostics` with no document.
 /// Caller is responsible for ensuring `main.typ` exists at `root`.
-pub(crate) fn compile_project(root: impl AsRef<Path>) -> Result<CompiledDocument, CompileError> {
+pub(crate) fn compile_project(
+    root: impl AsRef<Path>,
+    fallback_title: &str,
+) -> Result<CompiledDocument, CompileError> {
     let world = ProjectWorld::new(root.as_ref())?;
 
     let Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
-    let (pdf, pages) = match output {
-        Ok(document) => {
-            let pdf = typst_pdf::pdf(&document, &PdfOptions::default())
-                .map_err(|errors| CompileError::Typst(join_messages(&errors)))?;
+    let (document, pages) = match output {
+        Ok(mut document) => {
+            if document.info_mut().title.is_none() {
+                document.info_mut().title = Some(fallback_title.into());
+            }
             let pages = document
                 .pages()
                 .iter()
@@ -185,11 +189,11 @@ pub(crate) fn compile_project(root: impl AsRef<Path>) -> Result<CompiledDocument
                         .map_err(|err| CompileError::Export(err.to_string()))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            (pdf, pages)
+            (Some(document), pages)
         }
         Err(errors) => {
             let mut document = CompiledDocument {
-                pdf: Vec::new(),
+                document: None,
                 pages: Vec::new(),
                 diagnostics: map_diagnostics(&world, errors),
             };
@@ -201,13 +205,21 @@ pub(crate) fn compile_project(root: impl AsRef<Path>) -> Result<CompiledDocument
     };
 
     Ok(CompiledDocument {
-        pdf,
+        document,
         pages,
         diagnostics: map_diagnostics(&world, warnings),
     })
 }
 
-fn join_messages(diagnostics: &[SourceDiagnostic]) -> String {
+/// Exports an already compiled Document with the requested PDF options.
+pub(crate) fn export_pdf(
+    document: &PagedDocument,
+    options: &PdfOptions,
+) -> Result<Vec<u8>, CompileError> {
+    typst_pdf::pdf(document, options).map_err(|errors| CompileError::Typst(join_messages(&errors)))
+}
+
+pub(crate) fn join_messages(diagnostics: &[SourceDiagnostic]) -> String {
     diagnostics
         .iter()
         .map(|diagnostic| diagnostic.message.as_str())
@@ -235,18 +247,55 @@ mod tests {
     }
 
     #[test]
+    fn compile_project_uses_fallback_title_but_keeps_explicit_title() {
+        use typst::model::Document;
+
+        let root = temp_root();
+        fs::create_dir_all(&root).expect("criar diretório");
+
+        fs::write(root.join("main.typ"), "Texto sem título\n").expect("escrever principal");
+        let fallback = compile_project(&root, "Project Name").expect("compilar projeto");
+        let title = fallback
+            .document
+            .as_ref()
+            .expect("documento compilado")
+            .info()
+            .title
+            .as_deref();
+        assert_eq!(title, Some("Project Name"), "título fallback");
+
+        fs::write(
+            root.join("main.typ"),
+            "#set document(title: [Meu título])\n",
+        )
+        .expect("escrever principal");
+        let explicit = compile_project(&root, "Project Name").expect("compilar projeto");
+        let title = explicit
+            .document
+            .as_ref()
+            .expect("documento compilado")
+            .info()
+            .title
+            .as_deref();
+        assert_eq!(title, Some("Meu título"), "título do fonte");
+        fs::remove_dir_all(&root).expect("limpar temporário");
+    }
+
+    #[test]
     fn compile_project_produces_pdf_and_one_png_per_page() {
         let root = temp_root();
         fs::create_dir_all(&root).expect("criar diretório");
         fs::write(root.join("main.typ"), "= Olá, Typst\n").expect("escrever principal");
 
-        let document = compile_project(&root).expect("compilar projeto");
+        let document = compile_project(&root, "Test Project").expect("compilar projeto");
 
         assert_eq!(document.pages.len(), 1, "documento deveria ter 1 página");
-        assert!(
-            document.pdf.starts_with(b"%PDF"),
-            "PDF deveria começar com %PDF"
-        );
+        let pdf = export_pdf(
+            document.document.as_ref().expect("documento compilado"),
+            &PdfOptions::default(),
+        )
+        .expect("exportar PDF");
+        assert!(pdf.starts_with(b"%PDF"), "PDF deveria começar com %PDF");
         assert!(!document.pages[0].is_empty(), "PNG da página vazio");
         fs::remove_dir_all(&root).expect("limpar temporário");
     }
@@ -263,14 +312,14 @@ mod tests {
         .expect("escrever capítulo");
         fs::write(root.join("fig.png"), PIXEL).expect("escrever imagem");
 
-        let document = compile_project(&root).expect("compilar projeto");
+        let document = compile_project(&root, "Test Project").expect("compilar projeto");
 
         assert!(
             !document.diagnostics.iter().any(|d| d.severity == "error"),
             "include/image deveriam resolver: {:?}",
             document.diagnostics
         );
-        assert!(!document.pdf.is_empty(), "PDF vazio");
+        assert!(document.document.is_some(), "Documento deveria existir");
         fs::remove_dir_all(&root).expect("limpar temporário");
     }
 
@@ -281,7 +330,7 @@ mod tests {
         fs::write(root.join("main.typ"), "#include(\"ausente.typ\")\n")
             .expect("escrever principal");
 
-        let document = compile_project(&root).expect("diagnósticos não são Err");
+        let document = compile_project(&root, "Test Project").expect("diagnósticos não são Err");
 
         assert!(
             document.diagnostics.iter().any(|d| {
@@ -294,7 +343,10 @@ mod tests {
             "esperado erro em main.typ, obtido {:?}",
             document.diagnostics
         );
-        assert!(document.pdf.is_empty(), "artefatos deveriam estar vazios");
+        assert!(
+            document.document.is_none(),
+            "Documento não deveria existir após erro"
+        );
         fs::remove_dir_all(&root).expect("limpar temporário");
     }
 
@@ -305,7 +357,7 @@ mod tests {
         fs::write(root.join("main.typ"), "#show page: it => it\n\nTexto\n")
             .expect("escrever principal");
 
-        let document = compile_project(&root).expect("compilar projeto");
+        let document = compile_project(&root, "Test Project").expect("compilar projeto");
 
         assert!(
             document

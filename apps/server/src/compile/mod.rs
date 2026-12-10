@@ -1,6 +1,7 @@
 //! Compilation orchestration: per-Project queue and last-good Document cache.
 
 mod engine;
+mod pdf_options;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -9,9 +10,12 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tokio::sync::Mutex as AsyncMutex;
+use typst_layout::PagedDocument;
 
-use crate::compile::engine::{Diagnostic, compile_project};
+use crate::compile::engine::{Diagnostic, compile_project, export_pdf};
 use crate::error::ApiError;
+
+pub(crate) use pdf_options::{PDF_STANDARDS, PdfExportOptions, PdfStandardDto};
 
 const COMPILE_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -26,7 +30,7 @@ pub(crate) struct CompileOutcome {
 #[derive(Debug, Clone)]
 pub(crate) struct Artifact {
     pub(crate) generation: u64,
-    pub(crate) pdf: Arc<Vec<u8>>,
+    pub(crate) document: Arc<PagedDocument>,
     pub(crate) pages: Vec<Arc<Vec<u8>>>,
 }
 
@@ -71,8 +75,9 @@ impl CompileCache {
         &self,
         project_id: &str,
         root: PathBuf,
+        fallback_title: &str,
     ) -> Result<CompileOutcome, ApiError> {
-        self.compile_with_timeout(project_id, root, COMPILE_TIMEOUT)
+        self.compile_with_timeout(project_id, root, fallback_title, COMPILE_TIMEOUT)
             .await
     }
 
@@ -80,6 +85,7 @@ impl CompileCache {
         &self,
         project_id: &str,
         root: PathBuf,
+        fallback_title: &str,
         timeout: Duration,
     ) -> Result<CompileOutcome, ApiError> {
         let gate = self.gate_for(project_id)?;
@@ -94,18 +100,22 @@ impl CompileCache {
             state.generation
         };
 
+        let fallback_title = fallback_title.to_owned();
         let document = tokio::time::timeout(
             timeout,
-            tokio::task::spawn_blocking(move || compile_project(root)),
+            tokio::task::spawn_blocking(move || compile_project(root, &fallback_title)),
         )
         .await
         .map_err(|_| {
-            ApiError::gateway_timeout(format!("compilation timed out after {} seconds", timeout.as_secs()))
+            ApiError::gateway_timeout(format!(
+                "compilation timed out after {} seconds",
+                timeout.as_secs()
+            ))
         })?
         .map_err(|error| ApiError::internal(format!("compilation interrupted: {error}")))?
         .map_err(|error| ApiError::internal(error.to_string()))?;
 
-        if document.pdf.is_empty() {
+        if document.document.is_none() {
             // Typst source error: keep serving the last valid Document alongside new diagnostics.
             let mut projects = self.lock()?;
             let state = projects
@@ -126,7 +136,7 @@ impl CompileCache {
         let diagnostics = document.diagnostics;
         let artifact = Artifact {
             generation,
-            pdf: Arc::new(document.pdf),
+            document: Arc::new(document.document.expect("documento compilado")),
             pages: document.pages.into_iter().map(Arc::new).collect(),
         };
         {
@@ -149,6 +159,24 @@ impl CompileCache {
         let projects = self.lock().ok()?;
         let artifact = projects.get(project_id)?.artifact.clone()?;
         (artifact.generation == generation).then_some(artifact)
+    }
+
+    /// Exports the cached Document with per-request PDF options.
+    pub(crate) async fn export_pdf(
+        &self,
+        project_id: &str,
+        generation: u64,
+        options: PdfExportOptions,
+    ) -> Result<Vec<u8>, ApiError> {
+        let artifact = self
+            .artifact(project_id, generation)
+            .ok_or_else(|| ApiError::not_found("artifact not found"))?;
+        let pdf_options = options.into_pdf_options(artifact.pages.len())?;
+        let document = Arc::clone(&artifact.document);
+        tokio::task::spawn_blocking(move || export_pdf(&document, &pdf_options))
+            .await
+            .map_err(|error| ApiError::internal(format!("export interrupted: {error}")))?
+            .map_err(|error| ApiError::bad_request(error.to_string()))
     }
 
     pub(crate) fn forget(&self, project_id: &str) {

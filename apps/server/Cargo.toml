@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 axum = { version = "0.8.9", features = ["multipart"] }
+chrono = "0.4"
 migration = { version = "0.1.0", path = "migration" }
 sea-orm = { version = "2", features = ["sqlx-sqlite", "runtime-tokio", "macros", "with-uuid", "with-chrono"] }
 sea-orm-migration = { version = "2", features = ["sqlx-sqlite", "runtime-tokio"] }

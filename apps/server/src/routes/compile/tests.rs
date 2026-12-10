@@ -26,6 +26,10 @@ async fn create_project(state: &AppState, data_dir: &PathBuf) -> String {
     project.id
 }
 
+fn write_source(data_dir: &PathBuf, id: &str, source: &str) {
+    std::fs::write(data_dir.join("projects").join(id).join("main.typ"), source).unwrap();
+}
+
 async fn compile_generation(state: &AppState, data_dir: &PathBuf) -> (String, u64) {
     let id = create_project(state, data_dir).await;
     let response = post(
@@ -136,6 +140,142 @@ async fn get_pdf_should_serve_pdf_with_no_store() {
 }
 
 #[tokio::test]
+async fn get_pdf_should_export_only_the_requested_pages() {
+    let (state, data_dir) = fixture().await;
+    let (id, _) = compile_generation(&state, &data_dir).await;
+    write_source(&data_dir, &id, "= Primeira\n\n#pagebreak()\n\n= Segunda\n");
+    let recompiled = post(
+        router(state.clone()),
+        &format!("/api/projects/{id}/compile"),
+    )
+    .await;
+    let body: Value = serde_json::from_slice(&recompiled.body).unwrap();
+    let generation = body["generation"].as_u64().unwrap();
+
+    let all = get(
+        router(state.clone()),
+        &format!("/api/projects/{id}/pdf?generation={generation}"),
+    )
+    .await;
+    let subset = get(
+        router(state),
+        &format!("/api/projects/{id}/pdf?generation={generation}&pages=2"),
+    )
+    .await;
+
+    assert_eq!(all.status, StatusCode::OK);
+    assert_eq!(subset.status, StatusCode::OK, "{:?}", subset.status);
+    assert!(subset.body.starts_with(b"%PDF"));
+    assert!(
+        subset.body.len() < all.body.len(),
+        "um PDF de uma página deveria ser menor que o de duas"
+    );
+    std::fs::remove_dir_all(&data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn get_pdf_should_reject_invalid_page_ranges() {
+    let (state, data_dir) = fixture().await;
+    let (id, generation) = compile_generation(&state, &data_dir).await;
+
+    for pages in ["abc", "0", "999", "3-1"] {
+        let response = get(
+            router(state.clone()),
+            &format!("/api/projects/{id}/pdf?generation={generation}&pages={pages}"),
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::BAD_REQUEST, "{pages}");
+    }
+    std::fs::remove_dir_all(&data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn get_pdf_should_reject_incompatible_standards() {
+    let (state, data_dir) = fixture().await;
+    let (id, generation) = compile_generation(&state, &data_dir).await;
+
+    let response = get(
+        router(state),
+        &format!("/api/projects/{id}/pdf?generation={generation}&standard=2.0&accessible=true"),
+    )
+    .await;
+
+    assert_eq!(response.status, StatusCode::BAD_REQUEST);
+    std::fs::remove_dir_all(&data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn get_pdf_should_accept_an_archival_standard() {
+    let (state, data_dir) = fixture().await;
+    let (id, generation) = compile_generation(&state, &data_dir).await;
+
+    let response = get(
+        router(state),
+        &format!("/api/projects/{id}/pdf?generation={generation}&standard=a-1b"),
+    )
+    .await;
+
+    assert_eq!(response.status, StatusCode::OK);
+    assert!(response.body.starts_with(b"%PDF"));
+    std::fs::remove_dir_all(&data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn get_pdf_should_reject_unknown_standard() {
+    let (state, data_dir) = fixture().await;
+    let (id, generation) = compile_generation(&state, &data_dir).await;
+
+    let response = get(
+        router(state),
+        &format!("/api/projects/{id}/pdf?generation={generation}&standard=ua-9"),
+    )
+    .await;
+
+    assert_eq!(response.status, StatusCode::BAD_REQUEST);
+    std::fs::remove_dir_all(&data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn get_pdf_should_report_pdf_ua_validation_errors() {
+    const PIXEL: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xf8,
+        0xcf, 0xc0, 0xf0, 0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x56, 0xc7, 0x2f, 0x0d, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+    let (state, data_dir) = fixture().await;
+    let id = create_project(&state, &data_dir).await;
+    std::fs::write(data_dir.join("projects").join(&id).join("fig.png"), PIXEL).unwrap();
+    write_source(
+        &data_dir,
+        &id,
+        "= Título\n#image(\"fig.png\", width: 10pt)\n",
+    );
+    let compiled = post(
+        router(state.clone()),
+        &format!("/api/projects/{id}/compile"),
+    )
+    .await;
+    let body: Value = serde_json::from_slice(&compiled.body).unwrap();
+    let generation = body["generation"].as_u64().unwrap();
+
+    let response = get(
+        router(state),
+        &format!("/api/projects/{id}/pdf?generation={generation}&accessible=true"),
+    )
+    .await;
+
+    assert_eq!(
+        response.status,
+        StatusCode::BAD_REQUEST,
+        "{:?}",
+        response.status
+    );
+    std::fs::remove_dir_all(&data_dir).unwrap();
+}
+
+#[tokio::test]
 async fn get_preview_should_return_404_for_page_out_of_range() {
     let (state, data_dir) = fixture().await;
     let (id, generation) = compile_generation(&state, &data_dir).await;
@@ -147,6 +287,28 @@ async fn get_preview_should_return_404_for_page_out_of_range() {
     .await;
 
     assert_eq!(response.status, StatusCode::NOT_FOUND);
+    std::fs::remove_dir_all(&data_dir).unwrap();
+}
+
+#[tokio::test]
+async fn get_pdf_standards_should_serve_the_full_catalog() {
+    let (state, data_dir) = fixture().await;
+
+    let response = get(router(state), "/api/pdf-standards").await;
+
+    assert_eq!(response.status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&response.body).unwrap();
+    let standards = body.as_array().expect("lista de padrões");
+    assert_eq!(standards.len(), 17);
+    assert_eq!(standards[0]["value"], "default");
+    assert!(standards.iter().any(|s| s["value"] == "a-4e"));
+    assert_eq!(
+        standards
+            .iter()
+            .filter(|s| s["unavailableWithUa1"] == true)
+            .count(),
+        4
+    );
     std::fs::remove_dir_all(&data_dir).unwrap();
 }
 
