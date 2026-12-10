@@ -10,9 +10,10 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { MenuItem } from '@openng/optimus-ui/api';
+import { MenuItem, MessageService } from '@openng/optimus-ui/api';
 import { Menu, MenuModule } from '@openng/optimus-ui/menu';
 import { SplitterModule } from '@openng/optimus-ui/splitter';
+import { ToastModule } from '@openng/optimus-ui/toast';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../api';
@@ -23,7 +24,9 @@ import { EditorTabs } from '../editor-tabs/editor-tabs';
 import { FileOperations, FileRenamedEvent } from '../file-operations/file-operations';
 import { FilePanel } from '../file-panel/file-panel';
 import { Diagnostic } from '../models/diagnostic';
+import { PdfExportOptions, PdfStandardOption } from '../models/pdf-export-options';
 import { ProjectFile } from '../models/project-file';
+import { PdfExportDialog } from '../pdf-export-dialog/pdf-export-dialog';
 import { PreviewPanel } from '../preview-panel/preview-panel';
 import { SaveIndicator } from '../save-indicator/save-indicator';
 import { SaveStateService } from '../save-state';
@@ -40,10 +43,12 @@ const MAIN_FILE = 'main.typ';
     FileOperations,
     FilePanel,
     MenuModule,
+    PdfExportDialog,
     PreviewPanel,
     RouterLink,
     SaveIndicator,
     SplitterModule,
+    ToastModule,
     TranslocoDirective,
   ],
   selector: 'app-workspace',
@@ -56,6 +61,7 @@ export class Workspace {
   private readonly saveState = inject(SaveStateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly transloco = inject(TranslocoService);
+  private readonly messages = inject(MessageService);
   private readonly fileOps = viewChild(FileOperations);
   private readonly projectMenu = viewChild.required<Menu>('projectMenu');
 
@@ -64,7 +70,7 @@ export class Workspace {
       label: this.transloco.translate('workspace.downloadPdf'),
       icon: 'pi pi-file-pdf',
       disabled: !this.pdfUrl(),
-      command: () => this.downloadPdf(),
+      command: () => this.openPdfExport(),
     },
   ]);
 
@@ -84,6 +90,8 @@ export class Workspace {
   readonly pages = signal(0);
   readonly compileFailed = signal(false);
   readonly compiling = signal(false);
+  readonly pdfExportVisible = signal(false);
+  readonly pdfStandards = signal<PdfStandardOption[]>([]);
   readonly contentsExpanded = signal(true);
   readonly diagnosticsExpanded = signal(true);
   readonly pdfUrl = computed(() => {
@@ -110,6 +118,11 @@ export class Workspace {
       if (!this.forcedCompile && completion.projectId === this.projectId()) {
         this.compileNow();
       }
+    });
+
+    this.api.pdfStandards().subscribe({
+      next: (standards) => this.pdfStandards.set(standards),
+      error: () => {},
     });
 
     this.destroyRef.onDestroy(() => {
@@ -240,8 +253,7 @@ export class Workspace {
 
   alignProjectMenu(trigger: HTMLElement): void {
     const container = this.projectMenu().containerViewChild()?.nativeElement as
-      | HTMLElement
-      | undefined;
+      HTMLElement | undefined;
     if (!container) return;
     const btnRect = trigger.getBoundingClientRect();
     const menuRect = container.getBoundingClientRect();
@@ -249,13 +261,44 @@ export class Workspace {
     container.style.left = `${left}px`;
   }
 
-  downloadPdf(): void {
-    const url = this.pdfUrl();
-    if (!url) return;
+  onPdfExported(options: PdfExportOptions): void {
+    this.pdfExportVisible.set(false);
+    void this.downloadPdf(options);
+  }
+
+  openPdfExport(): void {
+    if (!this.pdfUrl()) return;
+    this.pdfExportVisible.set(true);
+  }
+
+  async downloadPdf(options?: PdfExportOptions): Promise<void> {
+    const base = this.pdfUrl();
+    const id = this.projectId();
+    const generation = this.generation();
+    if (!base || !id || generation === null) return;
+    const url = options ? this.api.pdfUrl(id, generation, options) : base;
+
+    const response = await fetch(url);
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      this.messages.add({
+        severity: 'error',
+        summary: this.transloco.translate('pdfExport.errors.title'),
+        detail: this.transloco.translate('pdfExport.errors.export', {
+          message: body?.error ?? response.statusText,
+        }),
+        life: 8000,
+      });
+      this.pdfExportVisible.set(true);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');
-    link.href = url;
+    link.href = objectUrl;
     link.download = '';
     link.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
   }
 
   onHeadingSelected(target: { line: number; column: number }): void {
@@ -345,6 +388,7 @@ export class Workspace {
     this.pages.set(0);
     this.compileFailed.set(false);
     this.compiling.set(false);
+    this.pdfExportVisible.set(false);
     this.compileSeq++;
 
     this.api.getProject(id).subscribe({

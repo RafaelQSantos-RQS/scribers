@@ -1,0 +1,112 @@
+<p-dialog
+  *transloco="let t"
+  [header]="t('pdfExport.title')"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: '30rem' }"
+  [visible]="visible()"
+  (visibleChange)="onVisibleChange($event)"
+>
+  <div class="pdf-export">
+    <div class="pdf-export__row">
+      <span class="pdf-export__label">{{ t('pdfExport.format') }}</span>
+      <p-selectbutton
+        [options]="formats()"
+        optionLabel="label"
+        optionValue="value"
+        optionDisabled="disabled"
+        [ngModel]="format()"
+        (ngModelChange)="format.set($event)"
+        [unselectable]="false"
+        [attr.aria-label]="t('pdfExport.format')"
+      />
+    </div>
+    <p class="pdf-export__intro">
+      {{ t('pdfExport.formatHint', { file: mainFile }) }}
+    </p>
+
+    <hr class="pdf-export__divider" />
+
+    <div class="pdf-export__row">
+      <label class="pdf-export__label" for="pdf-export-pages">
+        {{ t('pdfExport.pages') }}
+      </label>
+      <input
+        id="pdf-export-pages"
+        class="pdf-export__input"
+        pInputText
+        [ngModel]="pages()"
+        (ngModelChange)="pages.set($event)"
+        [placeholder]="t('pdfExport.pagesPlaceholder')"
+        autocomplete="off"
+      />
+    </div>
+    <p class="pdf-export__hint">{{ t('pdfExport.pagesHint') }}</p>
+
+    <hr class="pdf-export__divider" />
+
+    <div class="pdf-export__row">
+      <label class="pdf-export__label" for="pdf-export-standard">
+        {{ t('pdfExport.standard') }}
+      </label>
+      <p-select
+        inputId="pdf-export-standard"
+        class="pdf-export__select"
+        [options]="availableStandards()"
+        optionLabel="label"
+        optionValue="value"
+        optionDisabled="disabled"
+        [ngModel]="standard()"
+        (ngModelChange)="standard.set($event)"
+      />
+    </div>
+    <p class="pdf-export__hint">{{ t('pdfExport.standardHint') }}</p>
+
+    <hr class="pdf-export__divider" />
+
+    <div class="pdf-export__check">
+      <p-checkbox
+        inputId="pdf-export-accessible"
+        [binary]="true"
+        [ngModel]="accessible()"
+        (ngModelChange)="onAccessibleChange($event)"
+      />
+      <div>
+        <label for="pdf-export-accessible">{{ t('pdfExport.accessible') }}</label>
+        <p class="pdf-export__hint">{{ t('pdfExport.accessibleHint') }}</p>
+      </div>
+    </div>
+
+    <div class="pdf-export__check">
+      <p-checkbox
+        inputId="pdf-export-tagged"
+        [binary]="true"
+        [ngModel]="tagged()"
+        (ngModelChange)="tagged.set($event)"
+        [disabled]="accessible()"
+      />
+      <div>
+        <label for="pdf-export-tagged">{{ t('pdfExport.tagged') }}</label>
+        <p class="pdf-export__hint">{{ t('pdfExport.taggedHint') }}</p>
+      </div>
+    </div>
+
+    <p class="pdf-export__footer">{{ t('pdfExport.footer') }}</p>
+
+    <div class="pdf-export__actions">
+      <p-button
+        type="button"
+        [label]="t('common.cancel')"
+        severity="secondary"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="button"
+        [label]="t('pdfExport.export')"
+        [disabled]="!!localError()"
+        (onClick)="submit()"
+      />
+    </div>
+  </div>
+</p-dialog>

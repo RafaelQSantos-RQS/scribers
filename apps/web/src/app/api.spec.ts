@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { ApiService } from './api';
+import { DEFAULT_PDF_EXPORT_OPTIONS } from './models/pdf-export-options';
 
 describe('ApiService', () => {
   let service: ApiService;
@@ -72,5 +73,35 @@ describe('ApiService', () => {
     expect((folderReq.request.body as FormData).get('file')).toBe(file);
     expect((folderReq.request.body as FormData).get('folder')).toBe('refs');
     folderReq.flush({ name: 'refs/refs.bib', kind: 'file', size: 4 });
+  });
+
+  it('loads the PDF standards from the server', () => {
+    service.pdfStandards().subscribe();
+    const req = http.expectOne('/api/pdf-standards');
+    expect(req.request.method).toBe('GET');
+    req.flush([{ value: 'a-4e', label: 'PDF/A-4e (archival)', unavailableWithUa1: true }]);
+  });
+
+  it('builds the PDF url with only the non-default export options', () => {
+    expect(service.pdfUrl('p1', 2)).toBe('/api/projects/p1/pdf?generation=2');
+    expect(service.pdfUrl('p1', 2, DEFAULT_PDF_EXPORT_OPTIONS)).toBe(
+      '/api/projects/p1/pdf?generation=2',
+    );
+    expect(
+      service.pdfUrl('p1', 2, {
+        pages: '1-3,5',
+        standard: '2.0',
+        accessible: false,
+        tagged: false,
+      }),
+    ).toBe('/api/projects/p1/pdf?generation=2&pages=1-3%2C5&standard=2.0&tagged=false');
+    expect(
+      service.pdfUrl('p1', 2, {
+        pages: '',
+        standard: 'default',
+        accessible: true,
+        tagged: true,
+      }),
+    ).toBe('/api/projects/p1/pdf?generation=2&accessible=true');
   });
 });

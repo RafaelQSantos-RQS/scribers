@@ -4,6 +4,11 @@ import { Observable } from 'rxjs';
 
 import { CompileResult } from './models/compile-result';
 import { Project } from './models/project';
+import {
+  DEFAULT_PDF_EXPORT_OPTIONS,
+  PdfExportOptions,
+  PdfStandardOption,
+} from './models/pdf-export-options';
 import { ProjectFile } from './models/project-file';
 
 @Service()
@@ -32,10 +37,9 @@ export class ApiService {
   }
 
   readFile(projectId: string, name: string): Observable<string> {
-    return this.http.get(
-      `${this.base}/projects/${projectId}/files/item/${this.encodePath(name)}`,
-      { responseType: 'text' },
-    );
+    return this.http.get(`${this.base}/projects/${projectId}/files/item/${this.encodePath(name)}`, {
+      responseType: 'text',
+    });
   }
 
   createFile(projectId: string, name: string): Observable<ProjectFile> {
@@ -43,7 +47,9 @@ export class ApiService {
   }
 
   createFolder(projectId: string, path: string): Observable<ProjectFile> {
-    return this.http.post<ProjectFile>(`${this.base}/projects/${projectId}/folders`, { name: path });
+    return this.http.post<ProjectFile>(`${this.base}/projects/${projectId}/folders`, {
+      name: path,
+    });
   }
 
   writeFile(projectId: string, name: string, content: string): Observable<void> {
@@ -83,8 +89,25 @@ export class ApiService {
     return `${this.base}/projects/${projectId}/preview?page=${page}&generation=${generation}`;
   }
 
-  pdfUrl(projectId: string, generation: number): string {
-    return `${this.base}/projects/${projectId}/pdf?generation=${generation}`;
+  pdfStandards(): Observable<PdfStandardOption[]> {
+    return this.http.get<PdfStandardOption[]>(`${this.base}/pdf-standards`);
+  }
+
+  pdfUrl(projectId: string, generation: number, options?: PdfExportOptions): string {
+    const params = new URLSearchParams({ generation: String(generation) });
+    if (options?.pages.trim()) {
+      params.set('pages', options.pages.trim());
+    }
+    if (options && options.standard !== 'default') {
+      params.set('standard', options.standard);
+    }
+    if (options?.accessible) {
+      params.set('accessible', 'true');
+    }
+    if (options && options.tagged !== DEFAULT_PDF_EXPORT_OPTIONS.tagged) {
+      params.set('tagged', String(options.tagged));
+    }
+    return `${this.base}/projects/${projectId}/pdf?${params}`;
   }
 
   private encodePath(path: string): string {

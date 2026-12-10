@@ -10,7 +10,9 @@
         class="workspace__title-btn"
         (click)="openProjectMenu($event)"
       >
-        <span class="workspace__title">{{ projectName() || t('workspace.defaultProjectName') }}</span>
+        <span class="workspace__title">{{
+          projectName() || t('workspace.defaultProjectName')
+        }}</span>
         <i class="pi pi-chevron-down workspace__title-chevron" aria-hidden="true"></i>
       </button>
       <p-menu
@@ -25,6 +27,15 @@
       <app-save-indicator />
     </div>
   </header>
+
+  <p-toast position="top-right" />
+
+  <app-pdf-export-dialog
+    [visible]="pdfExportVisible()"
+    [standards]="pdfStandards()"
+    (visibleChange)="pdfExportVisible.set($event)"
+    (exported)="onPdfExported($event)"
+  />
 
   <div class="workspace__body">
     <p-splitter

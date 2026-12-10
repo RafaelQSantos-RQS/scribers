@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import { MessageService } from '@openng/optimus-ui/api';
 import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -33,6 +34,7 @@ describe('Workspace', () => {
     compile: ReturnType<typeof vi.fn>;
     previewUrl: ReturnType<typeof vi.fn>;
     pdfUrl: ReturnType<typeof vi.fn>;
+    pdfStandards: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
@@ -56,9 +58,7 @@ describe('Workspace', () => {
     ];
 
     api = {
-      getProject: vi.fn(() =>
-        of({ id: 'p1', name: 'Artigo', created_at: '', updated_at: '' }),
-      ),
+      getProject: vi.fn(() => of({ id: 'p1', name: 'Artigo', created_at: '', updated_at: '' })),
       listFiles: vi.fn(() => of([...currentFiles])),
       readFile: vi.fn((_projectId: string, name: string) => of(filesContent[name] ?? '')),
       writeFile: vi.fn((_projectId: string, name: string, content: string) => {
@@ -74,9 +74,7 @@ describe('Workspace', () => {
       renameFile: vi.fn((_projectId: string, oldName: string, newName: string) => {
         filesContent[newName] = filesContent[oldName] ?? '';
         delete filesContent[oldName];
-        currentFiles = currentFiles.map((f) =>
-          f.name === oldName ? { ...f, name: newName } : f,
-        );
+        currentFiles = currentFiles.map((f) => (f.name === oldName ? { ...f, name: newName } : f));
         return of(undefined);
       }),
       deleteFile: vi.fn((_projectId: string, name: string) => {
@@ -97,8 +95,24 @@ describe('Workspace', () => {
           `/api/projects/${projectId}/preview?page=${page}&generation=${generation}`,
       ),
       pdfUrl: vi.fn(
-        (projectId: string, generation: number) =>
-          `/api/projects/${projectId}/pdf?generation=${generation}`,
+        (
+          projectId: string,
+          generation: number,
+          options?: { pages: string; standard: string; accessible: boolean; tagged: boolean },
+        ) => {
+          const params = new URLSearchParams({ generation: String(generation) });
+          if (options?.pages.trim()) params.set('pages', options.pages.trim());
+          if (options && options.standard !== 'default') params.set('standard', options.standard);
+          if (options?.accessible) params.set('accessible', 'true');
+          if (options && !options.tagged) params.set('tagged', 'false');
+          return `/api/projects/${projectId}/pdf?${params}`;
+        },
+      ),
+      pdfStandards: vi.fn(() =>
+        of([
+          { value: 'default', label: 'Default (PDF 1.7)', unavailableWithUa1: false },
+          { value: '2.0', label: 'PDF 2.0', unavailableWithUa1: true },
+        ]),
       ),
     };
 
@@ -113,8 +127,16 @@ describe('Workspace', () => {
         provideRouter([{ path: 'p/:id', component: Workspace }]),
         { provide: ApiService, useValue: api },
         provideTranslocoMessageformat(),
+        MessageService,
       ],
     });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, statusText: 'OK', blob: async () => new Blob(['pdf']) })),
+    );
+    URL.createObjectURL = vi.fn(() => 'blob:mock') as never;
+    URL.revokeObjectURL = vi.fn() as never;
 
     harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/p/p1', Workspace);
@@ -391,10 +413,63 @@ describe('Workspace', () => {
     const titleBtn = host().querySelector('.workspace__title-btn') as HTMLButtonElement;
     titleBtn.click();
     await harness.fixture.whenStable();
-    const pdfMenuItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find(
-      (el) => el.textContent?.includes('Export as PDF'),
+    const pdfMenuItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find((el) =>
+      el.textContent?.includes('Export as PDF'),
     );
     expect(pdfMenuItem).toBeTruthy();
+  });
+
+  it('opens the export dialog from the project menu', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const titleBtn = host().querySelector('.workspace__title-btn') as HTMLButtonElement;
+    titleBtn.click();
+    await harness.fixture.whenStable();
+    const pdfMenuItem = Array.from(document.body.querySelectorAll('.p-menu-item-link')).find((el) =>
+      el.textContent?.includes('Export as PDF'),
+    ) as HTMLElement;
+
+    pdfMenuItem.click();
+    await harness.fixture.whenStable();
+
+    expect(workspace.pdfExportVisible()).toBe(true);
+  });
+
+  it('downloads the PDF using the chosen export options', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const options = {
+      pages: '1-2',
+      standard: '2.0' as const,
+      accessible: false,
+      tagged: false,
+    };
+
+    await workspace.downloadPdf(options);
+
+    expect(api.pdfUrl).toHaveBeenLastCalledWith('p1', 1, options);
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/projects/p1/pdf?generation=1&pages=1-2&standard=2.0&tagged=false',
+    );
+  });
+
+  it('reopens the dialog and toasts the server error when export fails', async () => {
+    const workspace = harness.routeDebugElement?.componentInstance as Workspace;
+    const messages = TestBed.inject(MessageService);
+    const add = vi.spyOn(messages, 'add');
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      statusText: 'Bad Request',
+      json: async () => ({ error: 'missing document language' }),
+    } as Response);
+
+    await workspace.downloadPdf({ pages: '', standard: 'default', accessible: true, tagged: true });
+
+    expect(workspace.pdfExportVisible()).toBe(true);
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        detail: expect.stringContaining('missing document language'),
+      }),
+    );
   });
 
   it('saves and compiles exactly once per Ctrl/⌘+S', async () => {
@@ -450,9 +525,7 @@ describe('Workspace', () => {
       generation: 1,
       ok: true,
       pages: 5,
-      diagnostics: [
-        { severity: 'error', file: 'main.typ', line: 1, column: 1, message: 'antiga' },
-      ],
+      diagnostics: [{ severity: 'error', file: 'main.typ', line: 1, column: 1, message: 'antiga' }],
     });
     await harness.fixture.whenStable();
 
@@ -591,9 +664,7 @@ describe('Workspace', () => {
     await harness.fixture.whenStable();
 
     expect(workspace.activeTab()).toBe('chapters/intro.typ');
-    expect(workspace.cursorTarget()).toEqual(
-      expect.objectContaining({ line: 3, column: 5 }),
-    );
+    expect(workspace.cursorTarget()).toEqual(expect.objectContaining({ line: 3, column: 5 }));
   });
 
   it('renders p-splitter with 3 panels and nested vertical sidebar splitter', async () => {
@@ -616,14 +687,14 @@ describe('Workspace', () => {
     ) as HTMLButtonElement;
     contentsHeader.click();
     await harness.fixture.whenStable();
-    expect(
-      sidebarSplitter?.classList.contains('workspace__sidebar-splitter--collapsed'),
-    ).toBe(true);
+    expect(sidebarSplitter?.classList.contains('workspace__sidebar-splitter--collapsed')).toBe(
+      true,
+    );
 
     contentsHeader.click();
     await harness.fixture.whenStable();
-    expect(
-      sidebarSplitter?.classList.contains('workspace__sidebar-splitter--collapsed'),
-    ).toBe(false);
+    expect(sidebarSplitter?.classList.contains('workspace__sidebar-splitter--collapsed')).toBe(
+      false,
+    );
   });
 });

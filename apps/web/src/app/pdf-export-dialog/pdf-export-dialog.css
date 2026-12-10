@@ -1,0 +1,64 @@
+.pdf-export {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.pdf-export__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.pdf-export__label {
+  font-size: var(--scribers-font-md);
+  font-weight: 500;
+}
+
+.pdf-export__intro,
+.pdf-export__hint {
+  margin: 0;
+  color: var(--p-text-muted-color, #6b7280);
+  font-size: var(--scribers-font-sm);
+  line-height: 1.4;
+}
+
+.pdf-export__divider {
+  width: 100%;
+  height: 1px;
+  margin: 0.5rem 0;
+  border: 0;
+  background: var(--p-surface-200, #e5e7eb);
+}
+
+.pdf-export__input,
+.pdf-export__select {
+  width: 12rem;
+}
+
+.pdf-export__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.pdf-export__check label {
+  display: block;
+  font-size: var(--scribers-font-md);
+  line-height: 1.4;
+}
+
+.pdf-export__footer {
+  margin: 0.5rem 0 0;
+  color: var(--p-text-muted-color, #6b7280);
+  font-size: var(--scribers-font-sm);
+}
+
+.pdf-export__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
